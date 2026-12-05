@@ -128,3 +128,27 @@ test('旧的单条回答会迁移成评论', () => {
   assert.equal(wall.list(null)[0].commentCount, 1);
   db.close();
 });
+
+test('知乎精选：按圈子取帖，只留知乎链接、短摘要，缓存30分钟，失败时沿用上一份', async () => {
+  const { zhihuFeedReader } = require('../lib/discover');
+  let calls = 0, now = 1, fail = false, lastQuery = '';
+  const read = zhihuFeedReader(async (kind, q) => {
+    calls++; lastQuery = q;
+    if (fail) throw Error('boom');
+    return { items: [
+      { Title: '毕业半年没找到工作，我是怎么走出来的', ContentText: '很长的正文'.repeat(60), Url: 'https://www.zhihu.com/question/1', VoteUpCount: 120, CommentCount: 9 },
+      { Title: '外站文章', ContentText: 'x', Url: 'https://evil.example/zhihu.com' },
+      { Title: '', ContentText: '', Url: 'https://www.zhihu.com/question/2' }
+    ] };
+  }, () => now);
+  const first = await read('hk-grads');
+  assert.equal(first.items.length, 1);
+  assert.match(lastQuery, /香港毕业生/);
+  assert.ok(first.items[0].excerpt.length <= 111 && first.items[0].excerpt.endsWith('…'));
+  assert.equal(first.items[0].votes, 120);
+  await read('hk-grads'); assert.equal(calls, 1);                // cached
+  now += 31 * 60000; fail = true;
+  assert.equal((await read('hk-grads')).stale, true);             // keeps the last good list
+  await assert.rejects(read('nope'), e => e.status === 400);
+  await assert.rejects(read('study'), e => e.status === 502 || e.message);   // no cache yet and upstream down
+});

@@ -43,9 +43,11 @@ export function mountLifeBridgePet(root = document.getElementById('app')) {
   const onMission=event=>{if(pet&&currentKey!=='lifebridge-pet-v1')pet.completeMission(event.detail?.id)};
   const onOpenMissions=()=>pet?.openHome('missions');
   const onOpenWallet=()=>pet?.openHome('wallet');
+  const onOpenCloset=()=>pet?.openHome('home');
   const onWalletRefresh=event=>{if(!pet||currentKey==='lifebridge-pet-v1')return;pet.loadWallet();if(event.detail?.noticeShown){if(event.detail.amount>0){pet.play('cheer');pet.say('叮！+'+event.detail.amount+' 金币',4000);}}else notify(event.detail?.amount);};
   window.addEventListener('lifebridge-wallet-refresh',onWalletRefresh);
   window.addEventListener('lifebridge-open-wallet',onOpenWallet);
+  window.addEventListener('lifebridge-open-closet',onOpenCloset);
   window.addEventListener('lifebridge-account-changed',onAccount);
   window.addEventListener('lifebridge-mission-complete',onMission);
   window.addEventListener('lifebridge-open-missions',onOpenMissions);
@@ -53,7 +55,7 @@ export function mountLifeBridgePet(root = document.getElementById('app')) {
   window.addEventListener('pageshow', onPageShow);
   refreshAccount();
   const cleanup = () => {
-    disposed=true;generation++;clearTimeout(toastTimer);toast.remove();window.removeEventListener('lifebridge-wallet-refresh',onWalletRefresh);window.removeEventListener('lifebridge-open-wallet',onOpenWallet);window.removeEventListener('lifebridge-account-changed',onAccount);
+    disposed=true;generation++;clearTimeout(toastTimer);toast.remove();window.removeEventListener('lifebridge-wallet-refresh',onWalletRefresh);window.removeEventListener('lifebridge-open-wallet',onOpenWallet);window.removeEventListener('lifebridge-open-closet',onOpenCloset);window.removeEventListener('lifebridge-account-changed',onAccount);
     window.removeEventListener('lifebridge-mission-complete',onMission);window.removeEventListener('lifebridge-open-missions',onOpenMissions);
     observer.disconnect(); resizeObserver?.disconnect();
     window.removeEventListener('resize', sync);

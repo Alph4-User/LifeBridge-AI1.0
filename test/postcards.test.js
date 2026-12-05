@@ -35,7 +35,7 @@ test('鸡汤：每次鼓励都带一句温暖的话，同一个数字同一句�
   assert.ok(QUOTES.length >= 20 && new Set(QUOTES).size === QUOTES.length);
   assert.equal(quoteFor(3), quoteFor(3 + QUOTES.length));
   assert.ok(QUOTES.every(q => q.length <= 40 && !/[!！]{2}/.test(q)));      // short and calm, no shouting
-  for (const ev of [{type:'task',done:true,doneCount:2,total:8},{type:'post'},{type:'answer'},{type:'plan'}]) {
+  for (const ev of [{type:'task',done:true,doneCount:2,total:8},{type:'post'},{type:'answer'},{type:'plan'},{type:'relax',kind:'bubbles'},{type:'relax',kind:'breath'}]) {
     const c = cheerFor(ev);
     assert.ok(c.quote && QUOTES.includes(c.quote), JSON.stringify(ev));
   }

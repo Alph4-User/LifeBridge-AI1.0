@@ -3,6 +3,7 @@ import {showCoinNotice} from '../lib/coin-notice.js'
 import {showCheer} from '../lib/companion.js'
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
+import Relax from './Relax.vue'
 const props=defineProps({ account:String, profile:Object })
 defineEmits(['login'])
 const hot=ref(null), hotError=ref(''), hotBusy=ref(false), bay=ref(false), expanded=ref(false)
@@ -13,6 +14,12 @@ const circles=ref([]),circle=ref(''),postCircle=ref('')
 const suggested=computed(()=>{const p=props.profile||{};return p.stage==='港校应届毕业生'?'hk-grads':p.work==='香港'&&p.home==='深圳'?'cross-border':p.work==='香港'?'hk-work':p.work==='深圳'?'sz-return':''})
 const circleName=id=>circles.value.find(c=>c.id===id)?.name||''
 const currentCircle=computed(()=>circles.value.find(c=>c.id===circle.value))
+const feed=ref([]),feedBusy=ref(false),feedNote=ref('')
+async function loadFeed(){
+ feedBusy.value=true;feedNote.value=''
+ try{const d=await api('/api/discover/zhihu'+(circle.value?'?circle='+circle.value:''));feed.value=d.items||[];if(!feed.value.length)feedNote.value='这个圈子暂时没有合适的知乎精选。'}
+ catch{feed.value=[];feedNote.value='知乎精选暂时没拉到，稍后再来看看。'}finally{feedBusy.value=false}
+}
 const comments=ref({}),opened=ref({}),replyDraft=ref({}),replyTo=ref({}),title=ref('')
 function rewardNotice(r,label){
  if(r?.wallet)showCoinNotice(r,{label})
@@ -78,15 +85,16 @@ async function withdraw(id){
   catch(e){wallError.value=e.message}finally{wallBusy.value=false}
 }
 async function loadCircles(){try{circles.value=(await api('/api/discover/circles')).items}catch{}}
-async function pickCircle(id){if(circle.value===id)return;circle.value=id;postCircle.value=id||postCircle.value;await loadWall()}
+async function pickCircle(id){if(circle.value===id)return;circle.value=id;postCircle.value=id||postCircle.value;loadFeed();await loadWall()}
 async function like(row){
   if(!props.account||row.mine||wallBusy.value)return
   try{const r=await api('/api/discover/like',{id:row.id});row.liked=r.liked;row.likeCount=r.likeCount}catch(e){wallError.value=e.message}
 }
-onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.value;loadWall()})
+onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.value;loadFeed();loadWall()})
 </script>
 <template>
 <div class="discover forum-page">
+  <Relax class="span-all"/>
   <section class="panel voice">
     <div class="heading"><h1>湾区人生圈</h1><span class="hint">同路人互相答疑、说说心里话</span></div>
     <p class="forum-lead">找工作的路上，大家都会焦虑。把你的情况说出来，也看看别人是怎么走过来的。</p>
@@ -103,6 +111,10 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
       <p class="hint">发帖 +5 金币（每天最多 2 次），回复别人 +3 金币（每天最多 3 次）。至少写 10 个字，重复内容不给金币。</p>
     </form>
     <button v-else class="primary" @click="$emit('login')">登录后发帖和回复</button>
+    <section class="zh-feed" aria-label="来自知乎的暖心帖"><div class="zh-head"><h3>来自知乎 · 过来人的话</h3><span class="hint">{{circle?'和这个圈子有关的':'互相支持、互相打气的'}}</span></div>
+      <p v-if="feedBusy" class="hint">正在找知乎上的暖心帖…</p><p v-else-if="feedNote" class="hint">{{feedNote}}</p>
+      <ul v-if="feed.length" class="zh-list"><li v-for="f in feed" :key="f.url"><a :href="f.url" target="_blank" rel="noopener noreferrer"><span class="zh-tag">知乎</span><strong>{{f.title}}</strong><span v-if="f.excerpt" class="zh-ex">{{f.excerpt}}</span><small><template v-if="f.votes!=null">👍 {{f.votes}}</template><template v-if="f.comments!=null"> · 💬 {{f.comments}}</template> · 阅读原文 ↗</small></a></li></ul>
+    </section>
     <h3>{{currentCircle?currentCircle.name+'里的帖子':'大家在聊'}}</h3>
     <p v-if="wallError" role="alert">{{wallError}} <button class="secondary" :disabled="wallBusy" @click="loadWall()">重新加载</button></p>
     <p v-if="notice" role="status">{{notice}}</p>
@@ -157,7 +169,7 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
 </template>
 <style scoped>
 .discover{max-width:1080px;margin:auto}.forum-page{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
-.side{position:sticky;top:16px}.discover .heading,.actions,.post-actions,.post-meta,.cm-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.discover .heading{justify-content:space-between}.discover h1{margin:0;font-size:clamp(26px,4vw,38px)}.discover h2{margin-top:0}.discover h3{margin:24px 0 8px}
+.span-all{grid-column:1/-1}.side{position:sticky;top:16px}.discover .heading,.actions,.post-actions,.post-meta,.cm-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.discover .heading{justify-content:space-between}.discover h1{margin:0;font-size:clamp(26px,4vw,38px)}.discover h2{margin-top:0}.discover h3{margin:24px 0 8px}
 .forum-lead{margin:6px 0 4px;color:var(--muted)}.hot-list{list-style:none;padding:0;margin:12px 0}.hot-list li{display:flex;gap:10px;align-items:baseline;border-top:1px solid var(--line,#d8dfd8);padding:10px 0;font-size:14px}.rank{font-variant-numeric:tabular-nums;font-weight:700;min-width:2ch;color:var(--muted)}.top{color:#b6582e}.hot-list a{font-weight:650;color:inherit;text-decoration:none}.hot-list a:hover{text-decoration:underline}.discover [aria-pressed=true]{outline:0}
 .circle-bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}.circle-chip{padding:6px 13px;border-radius:99px;border:2px solid var(--line,#d8dfd8);background:transparent;color:inherit;cursor:pointer;font:inherit}.circle-chip small{margin-left:6px;opacity:.65}.circle-chip[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:var(--pc-on,#fff)}.circle-intro{margin:6px 0 14px;font-size:13px;color:var(--muted)}
 .composer{display:grid;gap:10px;margin:14px 0;padding:14px;border:2px solid var(--line,#d8dfd8);border-radius:14px}.composer input,.composer textarea,.reply-box textarea{width:100%;box-sizing:border-box;font:inherit;padding:9px 11px;border:1px solid var(--line,#d8dfd8);border-radius:10px;background:var(--surface,#fff);color:inherit}.composer-title{font-weight:650}.actions .count{margin-left:auto;font-size:12px;color:var(--muted)}
@@ -168,5 +180,6 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
 .thread{margin:12px 0 0 14px;padding:4px 0 4px 14px;border-left:3px solid var(--line,#d8dfd8);display:grid;gap:12px}.cm{display:flex;gap:10px}.cm-body{min-width:0;flex:1}.cm-head{font-size:13px;gap:6px}.cm-head time{color:var(--muted);font-size:12px;margin-left:auto}.cm p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}.at{color:var(--pc-accent,#2f6b52);font-weight:600}.cm-actions{display:flex;gap:14px}
 .linkbtn{background:none;border:0;padding:2px 0;color:var(--pc-accent,#2f6b52);cursor:pointer;font:inherit;font-size:13px;text-decoration:underline}.linkbtn:disabled{opacity:.5}
 .reply-box{display:grid;gap:8px;margin:12px 0 0 14px}.reply-box .primary{justify-self:end}.replying{margin:0;font-size:13px;color:var(--muted)}
+.zh-feed{margin:18px 0 4px}.zh-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}.zh-head h3{margin:0}.zh-list{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.zh-list a{display:grid;gap:6px;height:100%;padding:12px 14px;border:2px solid var(--line,#d8dfd8);border-radius:14px;color:inherit;text-decoration:none;background:var(--surface,#fff);transition:transform .15s,border-color .15s}.zh-list a:hover{transform:translateY(-2px);border-color:#3d7bd9}.zh-tag{justify-self:start;padding:0 8px;border-radius:6px;background:#3d7bd9;color:#fff;font-size:11px;font-weight:700}.zh-list strong{font-size:14px;line-height:1.45}.zh-ex{font-size:12.5px;line-height:1.6;color:var(--muted)}.zh-list small{color:var(--muted);font-size:12px}
 @media(max-width:900px){.forum-page{grid-template-columns:1fr}.side{position:static;order:2}}
 </style>
