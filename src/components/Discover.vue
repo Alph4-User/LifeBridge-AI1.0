@@ -150,7 +150,7 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
     </article>
     <button v-if="more" class="secondary" :disabled="wallBusy" @click="loadWall(true)">更早的帖子</button>
   </section>
-  <section class="panel trends side">
+  <section class="panel trends side"><div class="side-in">
     <div class="heading"><h1>知乎热榜</h1><span v-if="hot" class="hint">{{hot.stale?'上次成功获取':'获取于'}} {{time(hot.updatedAt)}}</span></div>
     <div class="toolbar"><button v-for="v in [false,true]" :key="String(v)" class="secondary" :aria-pressed="bay===v" @click="bay=v">{{v?'湾区相关':'全站热榜'}}</button></div>
     <BuddyNote v-if="hotBusy" compact mood="think" title="桥桥正在取热榜…"/>
@@ -165,7 +165,7 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
     </ol></div>
     <p v-if="hot && !visible.length">{{bay?'这一期热榜里没有跟湾区有关的话题。':'本期暂无话题。'}}</p>
     <p v-if="filtered.length>8" class="hot-foot">共 {{filtered.length}} 条 · 在框里上下滑动看全部</p>
-  </section>
+  </div></section>
 </div>
 </template>
 <style scoped>
@@ -193,4 +193,10 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
 .hot-list a{font-size:16px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .hot-foot{margin:8px 0 0;font-size:14px;color:var(--muted);text-align:center}
 @media(max-width:900px){.side{height:560px;max-height:none}}
+
+/* The hot list is exactly as tall as the posts column next to it (so the bottoms line up) and scrolls inside. */
+.forum-page{align-items:stretch!important}
+.side{position:relative!important;top:auto!important;height:auto!important;max-height:none!important;min-height:480px;padding:0!important;overflow:hidden}
+.side-in{position:absolute;inset:0;padding:20px;display:flex;flex-direction:column;min-height:0}
+@media(max-width:900px){.side{height:560px!important;min-height:0}}
 </style>

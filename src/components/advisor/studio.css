@@ -57,3 +57,13 @@
 .lb-follow{margin-top:10px!important;padding-top:6px!important}
 .lb-results{padding-top:14px}
 .lb-studio{gap:8px}
+
+/* Compact heading: the question window gets the room, the map and title stay small. */
+.lb-hero{padding:8px 18px!important;border-radius:12px!important;align-items:center!important;gap:14px!important}
+.lb-hero h1{font-size:clamp(19px,1.7vw,24px)!important;margin:2px 0!important}
+.lb-hero p{font-size:14px!important;margin:0!important}
+.lb-hero .lb-kicker{font-size:11px!important;letter-spacing:.14em}
+.lb-bay{flex:0 0 104px!important;max-width:104px!important}
+.lb-bay svg{filter:none!important}
+.v3.advisor-active>main{padding-top:6px!important}
+@media(max-width:700px){.lb-bay{display:none}}
