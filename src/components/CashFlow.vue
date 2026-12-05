@@ -67,6 +67,8 @@ const draftOk=computed(()=>draft.name.trim().length>0&&Number(draft.amount)>0&&N
 function addHabit(){if(!draftOk.value)return;const item={name:draft.name.trim().slice(0,20),kind:draft.kind,amount:Math.round(Number(draft.amount)),freq:draft.freq,paths:['hk','sz','cross']};if(draft.freq!=='monthly')item.month=Number(draft.month);emit('add-item',item);draft.name=''}
 const myItems=computed(()=>(props.context?.items||[]).map((it,i)=>({...it,i,icon:iconOf({kind:'own',name:it.name}),times:FREQUENCIES[it.freq]?.label||''})))
 function visibleItems(m){return m.items.filter(it=>!hiddenKinds.value.includes(it.kind)).map(it=>({icon:iconOf(it),label:labelOf(it),k:it.kind}))}
+const showSamples=ref(true),showFlat=ref(false)
+const midLow=computed(()=>{const r=sim.value;if(!r.length)return null;let b=r[0];for(const x of r)if(x.mid<b.mid)b=x;return b.mid<(r[11]?.mid??0)*0.85||b.mid<0?b:null})
 const pickYear=ref(0)
 const year=computed(()=>sampleRuns.value[pickYear.value])
 const budget=computed(()=>props.result?.monthly||0)
@@ -109,18 +111,25 @@ const yearLabel=m=>m+'月'
     <p v-else-if="error" class="error" role="alert">{{error}}</p>
     <template v-else-if="result">
       <section class="cf-overview" aria-label="真实一年的存款走势">
-        <div class="cf-heading"><div><small>A REAL YEAR / 真实的一年</small><h3>未来 12 个月累计存款</h3></div></div>
+        <div class="cf-heading"><div><small>A REAL YEAR / 真实的一年</small><h3>未来 12 个月累计存款</h3><p class="cf-lead">图里的线 = 到每个月为止，扣掉所有开销后，你一共能攒下多少钱。线越往上越好，掉到 0 以下说明在倒贴。</p></div></div>
         <ul class="cf-chips" aria-label="这一年会遇到的事"><li v-for="c in chips" :key="c.k" :class="'k-'+c.k"><span aria-hidden="true">{{KIND[c.k].icon}}</span><b>{{KIND[c.k].label}}</b><small>{{c.text}}</small></li></ul>
         <div class="cf-scenario-results"><div><small>顺利的话</small><b class="cf-optimistic">{{money(sim[11].high)}}</b></div><div><small>一般情况</small><b>{{money(sim[11].mid)}}</b></div><div><small>不太顺的话</small><b class="cf-conservative">{{money(sim[11].low)}}</b></div></div>
-        <svg class="cf-chart cf-forecast" viewBox="0 0 540 212" role="img" :aria-label="'一年累计存款：一般情况 '+money(sim[11].mid)+'，范围 '+money(sim[11].low)+' 到 '+money(sim[11].high)">
+        <svg class="cf-chart cf-forecast" viewBox="0 0 610 212" role="img" :aria-label="'一年累计存款：一般情况 '+money(sim[11].mid)+'，范围 '+money(sim[11].low)+' 到 '+money(sim[11].high)">
           <g v-for="(t,i) in simChart.ticks" :key="i"><line x1="62" x2="506" :y1="t.y" :y2="t.y" class="cf-grid"/><text x="54" :y="t.y+4" text-anchor="end">{{axis(t.value)}}</text></g>
+          <text x="4" y="12" class="cf-axis-title">累计存款（元）</text>
           <polygon :points="simBand" class="cf-band"/>
           <line x1="62" x2="506" :y1="simChart.zero" :y2="simChart.zero" class="cf-zero"/>
-          <polyline v-for="(path,i) in samples" :key="'s'+sampleSet+'-'+i" :points="samplePoints(path)" :class="'cf-sample cf-sample-'+i"/>
-          <polyline :points="simLine('baseline')" class="cf-bound cf-flat"/>
+          <template v-if="showSamples"><polyline v-for="(path,i) in samples" :key="'s'+sampleSet+'-'+i" :points="samplePoints(path)" :class="['cf-sample cf-sample-'+i,{'cf-sample-dim':i!==pickYear}]"/></template>
+          <polyline v-if="showFlat" :points="simLine('baseline')" class="cf-bound cf-flat"/>
           <polyline :points="simLine('high')" class="cf-bound cf-high"/>
           <polyline :points="simLine('low')" class="cf-bound cf-low"/>
           <polyline :points="simLine('mid')" class="cf-line"/>
+          <g class="cf-end-labels" aria-hidden="true">
+            <text :x="512" :y="simChart.y(sim[11].high)+4" class="cf-optimistic">顺利 {{axis(sim[11].high)}}</text>
+            <text :x="512" :y="Math.min(Math.max(simChart.y(sim[11].mid)+4,simChart.y(sim[11].high)+16),simChart.y(sim[11].low)-8)" class="cf-end-mid">一般 {{axis(sim[11].mid)}}</text>
+            <text :x="512" :y="simChart.y(sim[11].low)+4" class="cf-conservative">不顺 {{axis(sim[11].low)}}</text>
+          </g>
+          <g v-if="midLow" aria-hidden="true"><circle :cx="simChart.x(midLow.month)" :cy="simChart.y(midLow.mid)" r="5" class="cf-low-ring"/><text :x="simChart.x(midLow.month)" :y="simChart.y(midLow.mid)+18" text-anchor="middle" class="cf-low-text">最紧的时候</text></g>
           <line :x1="simChart.x(simMonth)" :x2="simChart.x(simMonth)" y1="20" y2="148" class="cf-focus-line"/>
           <g v-for="row in sim" :key="row.month">
             <circle :cx="simChart.x(row.month)" :cy="simChart.y(row.mid)" :r="row.month===simMonth?4.5:(row.events.length?3.2:2)" :class="['cf-dot',{'cf-dot-event':row.events.length}]"/>
@@ -129,7 +138,14 @@ const yearLabel=m=>m+'月'
             <text :x="simChart.x(row.month)" y="166" text-anchor="middle">{{yearLabel(row.cal)}}</text>
           </g>
         </svg>
-        <div class="cf-legend"><span>━ 一般情况</span><span class="cf-optimistic">┄ 顺利</span><span class="cf-conservative">┄ 不太顺</span><span class="cf-flat-key">┄ 只看预算的直线</span><span class="cf-sample-key">─ 随机抽的三种一年</span> <button type="button" class="secondary cf-redraw" @click="sampleSet++">再抽三种</button></div>
+        <ul class="cf-legend2" aria-label="图例：每条线是什么意思">
+          <li><svg viewBox="0 0 28 10" aria-hidden="true"><line x1="0" x2="28" y1="5" y2="5" class="cf-line"/></svg><b>一般情况</b>：把每月收入、开销、花红、交税都算进去，最可能的走势</li>
+          <li><svg viewBox="0 0 28 10" aria-hidden="true"><line x1="0" x2="28" y1="5" y2="5" class="cf-high"/></svg><b class="cf-optimistic">顺利</b>：运气好（比如拿到花红、没有待业）的上限</li>
+          <li><svg viewBox="0 0 28 10" aria-hidden="true"><line x1="0" x2="28" y1="5" y2="5" class="cf-low"/></svg><b class="cf-conservative">不顺</b>：运气差（比如没花红、待业几个月）的下限</li>
+          <li><svg viewBox="0 0 28 10" aria-hidden="true"><rect x="0" y="1" width="28" height="8" class="cf-band-key"/></svg><b>浅色带</b>：大部分情况会落在这个范围里</li>
+          <li><b class="cf-down">▼</b> / <b class="cf-up">▲</b> 这个月有大额支出（交税、搬家）/ 有进账（花红、加薪），鼠标放上去看详情</li>
+        </ul>
+        <div class="cf-toggles"><label><input type="checkbox" v-model="showSamples"> 显示“随机抽的三种一年”（颜色对应下面小剧场）</label><label><input type="checkbox" v-model="showFlat"> 显示“只按每月预算算”的虚线</label><button type="button" class="secondary cf-redraw" @click="sampleSet++">再抽三种</button></div>
         <section v-if="year" class="cf-theatre" aria-label="一年小剧场">
           <div class="cf-theatre-head"><h4>🎬 一年小剧场</h4><div class="cf-years" role="tablist"><button v-for="n in 3" :key="n" type="button" role="tab" :aria-selected="pickYear===n-1" :class="'y'+(n-1)" @click="pickYear=n-1">第 {{n}} 种一年</button></div><button type="button" class="secondary cf-hide" @click="toggleTheatre">{{theatreOff?'展开':'收起'}}</button></div>
           <template v-if="!theatreOff">
@@ -164,6 +180,7 @@ const yearLabel=m=>m+'月'
       </section>
       <section class="cf-overview" aria-label="每个月进出">
         <h4>每个月能存多少（一般情况）</h4>
+        <p class="cf-caption"><b>每个月单月存下多少</b>：绿柱＝这个月存下了钱，红柱＝这个月倒亏（比如交税、搬家那个月）。点柱子可以看那个月的详情。</p>
         <svg class="cf-chart" viewBox="0 0 540 184" role="img" aria-label="十二个月每月净存款柱状图，负值在零线以下">
           <g v-for="(t,i) in simNets.ticks" :key="i"><line x1="51" x2="480" :y1="t.y" :y2="t.y" class="cf-grid"/><text x="45" :y="t.y+4" text-anchor="end">{{axis(t.value)}}</text></g>
           <line x1="51" x2="480" :y1="simNets.zero" :y2="simNets.zero" class="cf-zero"/>
@@ -189,7 +206,7 @@ const yearLabel=m=>m+'月'
 .cf-flat{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 5;opacity:.7;fill:none}
 .cf-flat-key{opacity:.7}
 .cf-sample{fill:none;stroke-width:1.2;opacity:.85}.cf-sample-0{stroke:#b4691f}.cf-sample-1{stroke:#2f7d6b}.cf-sample-2{stroke:#8a5aa8}
-.cf-sample-key{color:#b4691f}.cf-redraw{padding:2px 8px;font-size:12px;margin-left:6px}
+.cf-lead{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.6}.cf-axis-title{font-size:10px;fill:var(--muted)}.cf-end-labels text{font-size:11px;font-weight:700}.cf-end-mid{fill:var(--ink,#25483a)}.cf-sample-dim{opacity:.25;stroke-width:1}.cf-low-ring{fill:none;stroke:#b94b40;stroke-width:2}.cf-low-text{font-size:10px;fill:#b94b40;font-weight:700}.cf-legend2{list-style:none;margin:10px 0 4px;padding:0;display:grid;gap:5px;font-size:12px;color:var(--muted)}.cf-legend2 li{display:flex;gap:8px;align-items:center}.cf-legend2 svg{width:28px;height:10px;flex:none}.cf-legend2 line{stroke-width:2.2}.cf-band-key{fill:rgba(82,121,166,.22)}.cf-toggles{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:6px 0;font-size:12px}.cf-caption{margin:12px 0 4px;font-size:13px;color:var(--muted)}.cf-sample-key{color:#b4691f}.cf-redraw{padding:2px 8px;font-size:12px;margin-left:6px}
 .cf-chart .cf-event-mark{font-size:9px}
 .cf-dot-event{stroke-width:1.5}
 .cf-month-events{margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.7}
