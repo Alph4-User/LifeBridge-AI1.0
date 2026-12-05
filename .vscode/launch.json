@@ -1,0 +1,51 @@
+{
+  // 按 F5 选择要运行的配置。第一次运行前先在终端执行 npm install。
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "完整启动（构建后运行，打开 http://localhost:3000）",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm start",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "完整启动 · 3001 端口（打开 http://localhost:3001）",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm start",
+      "cwd": "${workspaceFolder}",
+      "env": { "PORT": "3001" }
+    },
+    {
+      "name": "后端 API（node server.js，可打断点）",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/server.js",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal",
+      "skipFiles": ["<node_internals>/**"]
+    },
+    {
+      "name": "前端热更新（vite，打开 http://127.0.0.1:5173）",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "运行全部测试（npm test）",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm test",
+      "cwd": "${workspaceFolder}"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "开发模式：后端 + 前端热更新",
+      "configurations": ["后端 API（node server.js，可打断点）", "前端热更新（vite，打开 http://127.0.0.1:5173）"],
+      "stopAll": true
+    }
+  ]
+}

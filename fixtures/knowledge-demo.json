@@ -1,0 +1,66 @@
+{
+  "iang": [
+    {
+      "id": "iang-a",
+      "Title": "IANG 应届申请示例 A",
+      "ContentText": "应届毕业生不需要提前取得工作 offer。",
+      "origin": "模拟知乎",
+      "VoteUpCount": 32,
+      "AuthorName": "示例作者甲",
+      "ContentType": "Answer",
+      "EditTime": 1760000000
+    },
+    {
+      "id": "iang-b",
+      "Title": "IANG 应届申请示例 B",
+      "ContentText": "应届毕业生必须先拿到工作 offer。",
+      "origin": "模拟知乎",
+      "VoteUpCount": 5,
+      "AuthorName": "示例作者乙",
+      "ContentType": "Answer",
+      "EditTime": 1760086400
+    },
+    {
+      "id": "iang-c",
+      "Title": "IANG 非应届申请示例",
+      "ContentText": "非应届毕业生必须先拿到工作 offer。",
+      "origin": "模拟全网"
+    }
+  ],
+  "tax": [
+    {
+      "id": "tax-a",
+      "Title": "跨境报税：税收居民条件样例",
+      "ContentText": "办理跨境报税前，先核对税收居民身份、收入来源和适用年度。",
+      "origin": "模拟全网"
+    },
+    {
+      "id": "tax-b",
+      "Title": "跨境报税：工作日记录样例",
+      "ContentText": "整理两地工作日记录和薪酬单据，可帮助核对跨境报税所需资料。",
+      "origin": "模拟知乎",
+      "VoteUpCount": 5,
+      "AuthorName": "示例作者乙",
+      "ContentType": "Answer",
+      "EditTime": 1760086400
+    }
+  ],
+  "commute": [
+    {
+      "id": "commute-a",
+      "Title": "跨境通勤：口岸开放时段样例",
+      "ContentText": "跨境通勤预计时间会受口岸开放时段、班次和排队时间影响。",
+      "origin": "模拟全网"
+    },
+    {
+      "id": "commute-b",
+      "Title": "跨境通勤：高峰期经验样例",
+      "ContentText": "试走跨境通勤路线时，可以记录步行、接驳、候车和过关各花了多久。",
+      "origin": "模拟知乎",
+      "VoteUpCount": 5,
+      "AuthorName": "示例作者乙",
+      "ContentType": "Answer",
+      "EditTime": 1760086400
+    }
+  ]
+}

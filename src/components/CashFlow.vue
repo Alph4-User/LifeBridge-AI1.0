@@ -1,0 +1,148 @@
+<script setup>
+import {computed,onMounted,ref} from 'vue'
+import {simulateYear,simulateRuns} from '../life-sim.mjs'
+import {assumptionLines} from '../sim-params.mjs'
+import {simState,simParams,loadSimParams,startMonth} from '../lib/sim-store.js'
+import {fmt} from '../api.js'
+
+// One realistic year for a single path. Everything the user can change lives in
+// "我的账本" (Simulator), so this view only shows what that year looks like.
+const props=defineProps({result:Object,busy:Boolean,error:String,context:Object})
+const emit=defineEmits(['back'])
+const money=value=>(value<0?'−':'')+'¥'+fmt(Math.abs(value))
+const axis=v=>Math.abs(v)>=10000?(v/10000).toLocaleString('zh-CN',{maximumFractionDigits:1})+'万':Math.round(v).toLocaleString('zh-CN')
+
+function chart(rows,key,extra=[]){
+ const values=rows.map(r=>r[key]),lo=Math.min(0,...values,...extra),hi=Math.max(0,...values,...extra),span=hi-lo||1;
+ const y=v=>20+(hi-v)/span*128,x=i=>62+i*37;
+ return {zero:y(0),y,x,points:values.map((v,i)=>({x:x(i),y:y(v),v})),ticks:Array.from({length:5},(_,i)=>({value:lo+(hi-lo)*i/4,y:y(lo+(hi-lo)*i/4)})).filter((t,i)=>hi!==lo||i===0)};
+}
+
+// The numbers come from the backend (/api/sim-params); see lib/sim-store.js.
+const entries=computed(()=>simState.entries),asOf=computed(()=>simState.asOf),served=computed(()=>simState.served),params=simParams
+onMounted(loadSimParams)
+const assumptions=computed(()=>assumptionLines(params.value))
+const STATUS={sourced:'公布数据',rule:'规则 / 惯例',assumed:'我们的设定',ref:'仅对照，未用'}
+const valueText=e=>Array.isArray(e.value)?e.value.join('–')+' 倍':/Months$|^hk\.moving$|^sz\.moving$/.test(e.id)?e.value+(e.id.endsWith('moving')?' 个月房租':' 个月'):(e.value*100).toFixed(1).replace(/\.0$/,'')+'%'
+const checks=ref({}),checking=ref(false),checkError=ref(''),checkedAt=ref('')
+const CHECK={confirmed:'已联网确认',not_found:'没搜到原文',error:'核对失败'}
+async function verifyOnline(){checking.value=true;checkError.value='';try{const r=await fetch('/api/sim-params/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'核对失败');checks.value=Object.fromEntries(d.results.map(x=>[x.id,x]));checkedAt.value=d.checkedAt}catch(e){checkError.value=e.message||'核对失败'}finally{checking.value=false}}
+const sim=computed(()=>props.result?simulateYear({path:props.result.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...(props.context||{}),monthly:props.result.monthly-(props.context?.ledgerNet||0),baseline:props.result.monthly},{start:startMonth,params:params.value}):[])
+// Three concrete years drawn from the same 400 simulated ones: someone gets the bonus, someone has a
+// jobless stretch, someone's raise comes late. They show how a single real year bends; the band and the
+// median line summarise all 400.
+const sampleSet=ref(0)
+const simCtx=()=>({path:props.result.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...(props.context||{}),monthly:props.result.monthly-(props.context?.ledgerNet||0),baseline:props.result.monthly})
+const samples=computed(()=>{
+ if(!props.result)return []
+ const runs=400,raw=simulateRuns(simCtx(),{runs,start:startMonth,params:params.value})
+ return [0,1,2].map(k=>{const run=(sampleSet.value*3+k)*131%runs;return raw.totals.map(m=>m[run])})
+})
+const simMonth=ref(1)
+const simFocus=computed(()=>sim.value[simMonth.value-1])
+const simChart=computed(()=>chart([{mid:0},...sim.value],'mid',[...sim.value.flatMap(r=>[r.low,r.high,r.baseline]),...samples.value.flat()]))
+const simLine=key=>['62,'+simChart.value.zero,...sim.value.map(r=>simChart.value.x(r.month)+','+simChart.value.y(r[key]))].join(' ')
+const samplePoints=path=>['62,'+simChart.value.zero,...path.map((v,i)=>simChart.value.x(i+1)+','+simChart.value.y(v))].join(' ')
+const simBand=computed(()=>simLine('high')+' '+sim.value.slice().reverse().map(r=>simChart.value.x(r.month)+','+simChart.value.y(r.low)).join(' ')+' 62,'+simChart.value.zero)
+const simNets=computed(()=>chart(sim.value,'net'))
+const simEvents=computed(()=>sim.value.flatMap(r=>r.events.map(e=>({...e,month:r.month,cal:r.cal}))))
+const yearLabel=m=>m+'月'
+</script>
+
+<template>
+  <div class="panel cash-flow" :aria-busy="busy">
+    <button type="button" class="secondary" @click="emit('back')">返回三种生活的账单</button>
+    <h2 id="cash-flow-title" tabindex="-1">{{result?.name}} · 接下来这一年</h2>
+    <p>从下个月开始，按你的预算和这一年会碰到的事推演 · 人民币</p>
+    <p v-if="busy" class="note" role="status">预算改了，正在重新算…</p>
+    <p v-else-if="error" class="error" role="alert">{{error}}</p>
+    <template v-else-if="result">
+      <section class="cf-overview" aria-label="真实一年的存款走势">
+        <div class="cf-heading"><div><small>A REAL YEAR / 真实的一年</small><h3>未来 12 个月累计存款</h3></div></div>
+        <p class="cf-explain">真实的一年不会每个月都存一样多：香港的税单集中在 1 月和 4 月，年终奖在年初，调薪和失业空窗各有各的概率，搬家第一个月要交押金。这些数字我们都用公布的统计或规则，把一年模拟了 400 次，每个数字的出处在下面“模拟用了哪些假设”里。旅行、回家这类你自己的开销没有预设，请记在账本里。实线是一般情况，阴影是十次里有八次会落在的范围。</p>
+        <div class="cf-scenario-results"><div><small>顺利的话</small><b class="cf-optimistic">{{money(sim[11].high)}}</b></div><div><small>一般情况</small><b>{{money(sim[11].mid)}}</b></div><div><small>不太顺的话</small><b class="cf-conservative">{{money(sim[11].low)}}</b></div></div>
+        <svg class="cf-chart cf-forecast" viewBox="0 0 540 212" role="img" :aria-label="'一年累计存款：一般情况 '+money(sim[11].mid)+'，范围 '+money(sim[11].low)+' 到 '+money(sim[11].high)">
+          <g v-for="(t,i) in simChart.ticks" :key="i"><line x1="62" x2="506" :y1="t.y" :y2="t.y" class="cf-grid"/><text x="54" :y="t.y+4" text-anchor="end">{{axis(t.value)}}</text></g>
+          <polygon :points="simBand" class="cf-band"/>
+          <line x1="62" x2="506" :y1="simChart.zero" :y2="simChart.zero" class="cf-zero"/>
+          <polyline v-for="(path,i) in samples" :key="'s'+sampleSet+'-'+i" :points="samplePoints(path)" :class="'cf-sample cf-sample-'+i"/>
+          <polyline :points="simLine('baseline')" class="cf-bound cf-flat"/>
+          <polyline :points="simLine('high')" class="cf-bound cf-high"/>
+          <polyline :points="simLine('low')" class="cf-bound cf-low"/>
+          <polyline :points="simLine('mid')" class="cf-line"/>
+          <line :x1="simChart.x(simMonth)" :x2="simChart.x(simMonth)" y1="20" y2="148" class="cf-focus-line"/>
+          <g v-for="row in sim" :key="row.month">
+            <circle :cx="simChart.x(row.month)" :cy="simChart.y(row.mid)" :r="row.month===simMonth?4.5:(row.events.length?3.2:2)" :class="['cf-dot',{'cf-dot-event':row.events.length}]"/>
+            <text v-if="row.events.length" :x="simChart.x(row.month)" :y="simChart.y(row.mid)-9" text-anchor="middle" :class="row.events[0].amount<0?'cf-down':'cf-up'" class="cf-event-mark">{{row.events[0].amount<0?'▼':'▲'}}</text>
+            <rect :x="simChart.x(row.month)-17" y="20" width="34" height="128" fill="transparent" class="cf-hit" @click="simMonth=row.month" @pointerenter="simMonth=row.month"><title>{{yearLabel(row.cal)}}：一般情况累计 {{money(row.mid)}}{{row.events.length?'（'+row.events.map(e=>e.name).join('、')+'）':''}}</title></rect>
+            <text :x="simChart.x(row.month)" y="166" text-anchor="middle">{{yearLabel(row.cal)}}</text>
+          </g>
+        </svg>
+        <div class="cf-legend"><span>━ 一般情况</span><span class="cf-optimistic">┄ 顺利</span><span class="cf-conservative">┄ 不太顺</span><span class="cf-flat-key">┄ 只看预算的直线</span><span class="cf-sample-key">─ 抽出来的三种具体的一年</span> <button type="button" class="secondary cf-redraw" @click="sampleSet++">再抽三种</button></div>
+        <div v-if="simFocus" class="cf-month-panel">
+          <div class="cf-month-head"><strong>{{yearLabel(simFocus.cal)}}</strong><label>看哪个月 <select v-model.number="simMonth"><option v-for="r in sim" :key="r.month" :value="r.month">{{yearLabel(r.cal)}}</option></select></label></div>
+          <div class="cf-month-values"><div><small>这个月一般能存</small><b>{{money(simFocus.net)}}</b><small>预算是 {{money(result.monthly)}}</small></div><div><small>到这个月累计</small><b>{{money(simFocus.mid)}}</b><small>{{money(simFocus.low)}} ~ {{money(simFocus.high)}}</small></div></div>
+          <ul v-if="simFocus.events.length" class="cf-month-events"><li v-for="e in simFocus.events" :key="e.name">{{e.name}}：{{e.amount<0?'−':'+'}}{{money(Math.abs(e.amount))}}<small v-if="e.chance"> （调查里约 {{Math.round(e.chance*100)}}% 的公司有）</small></li></ul>
+        </div>
+        <details class="cf-details"><summary>这一年会碰到什么？（模拟用了哪些假设）</summary>
+          <ul class="cf-assumptions"><li v-for="e in simEvents" :key="e.month+e.name"><b>{{yearLabel(e.cal)}}</b> {{e.name}}：{{e.amount<0?'−':'+'}}{{money(Math.abs(e.amount))}}<small v-if="e.chance"> · 调查里约 {{Math.round(e.chance*100)}}% 的公司有</small></li></ul>
+          <ul class="cf-assumptions"><li v-for="a in assumptions" :key="a">{{a}}</li></ul>
+          <h4 class="cf-src-title">每个数字从哪来 <small>（数据整理于 {{asOf}}{{served?'':'，当前用的是随页面打包的版本'}}）</small></h4>
+          <ul class="cf-sources">
+            <li v-for="e in entries" :key="e.id" :class="'cf-src-'+e.status">
+              <div><b>{{e.label}}</b> <span class="cf-src-value">{{valueText(e)}}</span> <em class="cf-src-tag">{{STATUS[e.status]}}</em></div>
+              <small v-if="e.source"><a :href="e.source.url" target="_blank" rel="noopener noreferrer">{{e.source.publisher}} · {{e.source.date}}</a></small>
+              <small>{{e.note}}</small>
+              <small v-if="checks[e.id]" :class="'cf-check-'+checks[e.id].status">{{CHECK[checks[e.id].status]}}<template v-if="checks[e.id].url"> · <a :href="checks[e.id].url" target="_blank" rel="noopener noreferrer">{{checks[e.id].title}}</a></template><template v-if="checks[e.id].error"> · {{checks[e.id].error}}</template></small>
+            </li>
+          </ul>
+          <p><button type="button" class="secondary" :disabled="checking" @click="verifyOnline">{{checking?'正在联网核对…':'联网核对这些数字'}}</button> <small v-if="checkedAt">上次核对：{{new Date(checkedAt).toLocaleString('zh-CN')}}</small></p>
+          <p v-if="checkError" class="error" role="alert">{{checkError}}</p>
+          <p class="hint">“已联网确认”只表示全网搜索返回的页面里能找到这个数字，不表示它适合你个人；“没搜到原文”不代表数据错了，可能只是这次没搜到，点链接可以直接看原文。这张图是按公布的行业统计推演的示意，不是对你个人的预测。你自己的开销请在“我的账本”里记。</p>
+        </details>
+      </section>
+      <section class="cf-overview" aria-label="每个月进出">
+        <h4>每个月能存多少（一般情况）</h4>
+        <svg class="cf-chart" viewBox="0 0 540 184" role="img" aria-label="十二个月每月净存款柱状图，负值在零线以下">
+          <g v-for="(t,i) in simNets.ticks" :key="i"><line x1="51" x2="480" :y1="t.y" :y2="t.y" class="cf-grid"/><text x="45" :y="t.y+4" text-anchor="end">{{axis(t.value)}}</text></g>
+          <line x1="51" x2="480" :y1="simNets.zero" :y2="simNets.zero" class="cf-zero"/>
+          <g v-for="(p,i) in simNets.points" :key="i"><rect :x="p.x-11" :y="Math.min(p.y,simNets.zero)" width="22" :height="Math.abs(p.y-simNets.zero)" rx="2" :class="['cf-bar',{'cf-negative':p.v<0,'cf-selected':simMonth===i+1}]" @click="simMonth=i+1"/><text :x="p.x" y="171" text-anchor="middle">{{sim[i].cal}}</text></g>
+        </svg>
+        <p class="hint">每根柱子是那个月的中位数，<b>把 12 根加起来不等于上面那条累计线</b>——中位数不能相加，上面那条线是直接取“累计到这个月”的中位数。单位：人民币。想加上自己的固定或不固定开销（健身、给家里钱、考证……），在下面的“我的账本”里记一笔：三条路的账单、这张图和存钱目标都会一起重新算。</p>
+      </section>
+      <details class="cf-details"><summary>看 12 个月的详细数字</summary>
+      <table class="cash-flow-table">
+        <thead><tr><th scope="col">月份</th><th scope="col">这个月一般能存</th><th scope="col">累计（一般）</th><th scope="col">累计范围</th><th scope="col">这个月的事</th></tr></thead>
+        <tbody>
+          <tr v-for="row in sim" :key="row.month">
+            <th scope="row">{{yearLabel(row.cal)}}</th><td>{{money(row.net)}}</td><td>{{money(row.mid)}}</td><td>{{money(row.low)}} ~ {{money(row.high)}}</td><td>{{row.events.map(e=>e.name).join('、')||'—'}}</td>
+          </tr>
+        </tbody>
+      </table></details>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.cf-overview{margin:24px 0 12px;padding:clamp(12px,3vw,24px);border:1px solid var(--line);border-radius:14px;background:var(--surface);min-width:0}.cf-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.cf-heading small{font-size:10px;letter-spacing:.1em;color:var(--muted)}.cf-heading h3{margin:4px 0;font-size:22px}
+.cf-flat{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 5;opacity:.7;fill:none}
+.cf-flat-key{opacity:.7}
+.cf-sample{fill:none;stroke-width:1.2;opacity:.85}.cf-sample-0{stroke:#b4691f}.cf-sample-1{stroke:#2f7d6b}.cf-sample-2{stroke:#8a5aa8}
+.cf-sample-key{color:#b4691f}.cf-redraw{padding:2px 8px;font-size:12px;margin-left:6px}
+.cf-chart .cf-event-mark{font-size:9px}
+.cf-dot-event{stroke-width:1.5}
+.cf-month-events{margin:10px 0 0;padding-left:18px;font-size:13px;line-height:1.7}
+.cf-assumptions{margin:8px 0;padding-left:18px;font-size:13px;line-height:1.7;color:var(--ink)}
+.cf-assumptions small{color:var(--muted)}
+.cf-src-title{margin:14px 0 6px}.cf-src-title small{font-weight:400;color:var(--muted)}
+.cf-sources{list-style:none;margin:0 0 8px;padding:0;font-size:13px;line-height:1.6}
+.cf-sources li{padding:7px 0;border-top:1px dashed var(--line,#8884)}
+.cf-sources small{display:block;color:var(--muted)}
+.cf-src-value{font-variant-numeric:tabular-nums;font-weight:700}
+.cf-src-tag{font-style:normal;font-size:11px;padding:1px 6px;border:1px solid currentColor;border-radius:3px;opacity:.8}
+.cf-src-assumed .cf-src-tag{color:#b4691f;opacity:1}
+.cf-check-confirmed{color:#2f7d4f!important}.cf-check-not_found,.cf-check-error{color:#b4691f!important}
+.cf-explain{margin:8px 0 4px;color:var(--muted);font-size:13px;line-height:1.6}.cf-heading label{min-width:110px}.cf-readout{display:flex;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.cf-readout b{color:var(--ink)}.cf-overview h4{margin:20px 0 0;font-size:14px;font-weight:650}.cf-chart{display:block;width:100%;max-width:800px;height:auto;margin:0 auto;overflow:visible}.cf-chart text{font-size:11px;fill:var(--muted);font-variant-numeric:tabular-nums}.cf-grid{stroke:var(--line);stroke-width:1;stroke-dasharray:3 4}.cf-zero{stroke:var(--muted);stroke-width:1;opacity:.55}.cf-area{fill:var(--cf-soft,#8ba6c6);opacity:.12}.cf-line{fill:none;stroke:var(--cf-main,#5279a6);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}.cf-dot{fill:var(--cf-main,#5279a6);stroke:var(--surface);stroke-width:1}.cf-bar{fill:var(--cf-soft,#8ba6c6);opacity:.8}.cf-negative{fill:var(--cf-low,#b77d80)}.cf-selected{stroke:var(--ink);stroke-width:1.2;opacity:1}.cf-details{border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin:16px 0}.cf-details summary{cursor:pointer;font-weight:600;color:var(--ink)}.cash-flow .cash-flow-table{font-size:14px}@media(max-width:480px){.cf-overview{padding:10px}.cf-chart text{font-size:13px}.cf-readout{font-size:12px;gap:8px}}
+
+.cf-events{margin:20px 0;border:1px solid var(--line);border-radius:12px;padding:16px}.cf-events summary{font-weight:700;cursor:pointer}.cf-event{padding:12px 0;border-bottom:1px solid var(--line)}.cf-event-toggle{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:var(--ink);font-size:14px}.cf-event-toggle input{width:18px;height:18px;margin:0;accent-color:var(--cf-main,#5279a6);flex:none}.cf-event-toggle small{color:var(--muted);font-size:11px}.cf-event-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:10px}.cf-event-fields input,.cf-event-fields select{width:100%;min-width:0}.cf-risk{margin-top:12px;padding:12px;background:color-mix(in srgb,var(--surface) 94%,var(--cf-soft,#8ba6c6));border-radius:8px}.cf-risk>label+label{display:block;margin-top:10px}.cf-scenario-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}.cf-scenario-results div{display:grid;gap:4px;padding:10px;border:1px solid var(--line);border-radius:8px;min-width:0}.cf-scenario-results small{font-size:11px;color:var(--muted)}.cf-scenario-results b{font-size:clamp(12px,2vw,18px);overflow-wrap:anywhere}.cf-band{fill:var(--cf-soft,#8ba6c6);opacity:.2}.cf-bound{fill:none;stroke:var(--cf-soft,#8ba6c6);stroke-width:1.2;stroke-dasharray:3 4}.cf-baseline{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:5 4;opacity:.75}.cf-event-ring{fill:none;stroke:var(--cf-main,#5279a6);stroke-width:1.3}.cf-chart .cf-down{fill:var(--cf-low,#b77d80);font-weight:800;font-size:16px}.cf-chart .cf-up{fill:var(--cf-main,#5279a6);font-weight:800;font-size:16px}.cf-legend,.cf-markers{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);justify-content:center}.cf-markers button{border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink);font-size:12px;padding:5px 8px;cursor:pointer}.cf-markers{margin-top:10px}@media(max-width:650px){.cf-event-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cf-chart .cf-high{stroke:var(--cf-high,#7197c5);stroke-width:1.8}.cf-chart .cf-low{stroke:var(--cf-low,#b77d80);stroke-width:1.8}.cf-optimistic{color:var(--cf-main,#5279a6)}.cf-conservative{color:var(--cf-low,#b77d80)}.cf-sensitivity{display:grid;gap:5px;margin:16px 0 4px;max-width:320px}.cf-chart .cf-phase-name{font-size:10px;fill:var(--muted)}.cf-focus-line{stroke:var(--cf-main,#5279a6);stroke-width:1;stroke-dasharray:3 3;opacity:.6}.cf-hit{cursor:crosshair}.cf-month-panel{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.cf-month-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px}.cf-month-head label{display:flex;align-items:center;gap:8px;font-size:12px}.cf-month-values{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cf-month-values div{display:grid;gap:4px;min-width:0;overflow-wrap:anywhere}.cf-month-values small{font-size:11px;color:var(--muted)}.cf-month-values b{font-size:clamp(12px,2vw,17px)}.cf-phase-editor{margin-top:12px}.cf-phase-row{display:grid;grid-template-columns:minmax(55px,.8fr) repeat(3,minmax(0,1fr));gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.cf-phase-row strong{font-size:13px}.cf-phase-row small{display:block;font-weight:400;color:var(--muted);font-size:11px}.cf-phase-row label{font-size:11px;min-width:0}.cf-phase-row input{width:100%;min-width:0;padding:6px;font-size:13px;box-sizing:border-box}@media(max-width:480px){.cf-phase-row{grid-template-columns:repeat(3,minmax(0,1fr))}.cf-phase-row strong{grid-column:1/-1}.cf-phase-row small{display:inline;margin-left:6px}.cf-chart .cf-phase-name{font-size:12px}}</style>

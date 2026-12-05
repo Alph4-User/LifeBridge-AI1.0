@@ -1,0 +1,42 @@
+/* Paper, ink and three section colours shared by the journal and its tools. */
+.v3 {
+  --paper: #faf9f4;
+  --surface: #fffefa;
+  --ink: #263e38;
+  --muted: #526960;
+  --accent: #346352;
+  --warm: #995735;
+  --line: #d9ded3;
+  --sage: #e5eee0;
+  --sky: #e3eff3;
+  --apricot: #f8e9d6;
+  --button-text: #fff;
+}
+.v3.dark {
+  --paper: #172422;
+  --surface: #21302c;
+  --ink: #eef3e9;
+  --muted: #bfcdc1;
+  --accent: #addebd;
+  --warm: #e9b994;
+  --line: #485c50;
+  --sage: #314838;
+  --sky: #2d414a;
+  --apricot: #493c31;
+  --button-text: #173023;
+}
+.v3 .topnav {background: var(--surface); border-color: var(--line)}
+.v3 .topnav nav button.active, .v3 .mobile-tabs button.active {background: var(--sage); color: var(--ink)}
+.v3 .primary, .v3 .lb-studio .lb-primary {
+  background: var(--accent) !important;
+  color: var(--button-text) !important;
+  border-radius: 8px;
+}
+.v3 .secondary, .v3 .lb-studio .lb-chips button, .v3 .lb-studio .lb-modes button {
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink);
+}
+.v3 .secondary:hover, .v3 .lb-studio button.on, .v3 .discover [aria-pressed=true] {background: var(--sage); color: var(--ink)}
+.v3 .primary:hover:enabled, .v3 .journal-link:hover {filter: brightness(.94)}
+.v3 .discover .trends {border-top: 4px solid var(--sky)}
+.v3 .discover .voice, .v3 .lb-controls {border-top: 4px solid var(--sage)}
+.v3 .section-title {border-bottom: 2px solid var(--sage)}

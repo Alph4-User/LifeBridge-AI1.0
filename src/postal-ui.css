@@ -1,0 +1,55 @@
+/* Shared paper, ink and offset print edges. The page clock sets data-bay-theme. */
+:root[data-bay-theme]{
+  --postal-shadow:color-mix(in srgb,var(--pc-line) 16%,transparent);
+  --round-font:"ZCOOL KuaiLe","Bay Rounded","YouYuan",sans-serif;
+  --border:var(--pc-line);--green:var(--pc-accent);
+}
+:root[data-bay-theme=dusk]{--postal-shadow:#0d1c34}
+html[data-bay-theme] body{background:var(--pc-bg);color:var(--pc-ink)}
+#app .v3.auth-landing>main{width:min(100%,1440px);padding:clamp(24px,3vw,48px)}
+#app .auth-spread{grid-template-columns:minmax(0,.82fr) minmax(0,1fr);gap:clamp(32px,6vw,100px)}
+#app .auth-copy{max-width:none}
+#app .auth-copy h1{font-size:clamp(42px,4.4vw,70px);font-weight:800}
+#app .pc-subtitle{color:var(--pc-sub);margin:16px 0 32px}
+.auth-envelope{max-width:530px;background:var(--pc-paper);border:3px solid var(--pc-line);border-radius:28px;padding:clamp(16px,1.8vw,26px);padding-bottom:clamp(32px,4.5vw,64px);box-shadow:8px 8px var(--postal-shadow)}
+#app .auth-envelope .auth-modes{display:flex;background:var(--pc-selected);padding:6px;gap:0;border-radius:100px}
+#app .auth-envelope .auth-modes button{flex:1;min-height:44px;border-radius:100px;margin:0;font-size:20px}
+#app .auth-envelope #auth-panel{padding:16px 0 0}
+#app .auth-envelope input{border:3px solid var(--pc-line);border-radius:16px;min-height:52px}
+#app .auth-envelope .primary{min-height:58px;border:3px solid var(--pc-line);border-radius:100px;font-size:20px;box-shadow:0 5px var(--postal-shadow)}
+#app .pc-deck figure{transform:rotate(1deg);border:3px solid var(--pc-line);border-radius:13px;box-shadow:9px 9px var(--postal-shadow);padding:clamp(12px,1.2vw,18px)}
+#app .pc-art{border:3px solid var(--pc-line);box-sizing:content-box}
+#app .pc-deck h2{font-size:clamp(26px,2.3vw,36px);line-height:1.1}
+#app .pc-stamp{border:3px dashed var(--pc-line);padding:8px 5px;transform:rotate(4deg);font-size:14px;text-align:center;line-height:1.22}
+#app .pc-sign{border-top:2px dashed var(--pc-line);text-align:right;padding-top:9px;margin-top:9px}
+#app .pc-controls{margin-top:23px;gap:5px}
+#app .pc-controls button:not(.pc-dot){border:3px solid var(--pc-line);border-radius:100px;background:var(--pc-paper);padding:6px 13px}
+#app .pc-controls .pc-dot{position:relative;width:20px;height:42px;min-height:0;padding:0;border:0}
+.pc-dot::before{content:"";display:block;width:12px;height:12px;margin:auto;border:3px solid var(--pc-line);border-radius:50%}
+.pc-dot[aria-pressed=true]::before{background:var(--pc-accent)}
+.pc-remaining,.pc-credit{display:block;text-align:center;color:var(--pc-sub);font-size:13px}
+#app .pc-remaining{margin:8px 0 2px}
+.pc-credit{font-size:11px}
+/* Use the same controls and paper surfaces on the working screens. */
+html[data-bay-theme] #app :is(.panel,.result,.lb-controls,.lb-results,.console section,.metrics article,.turn,.composer,.ranking){
+  background:var(--pc-paper);color:var(--pc-ink);border:2px solid var(--pc-line);border-radius:18px;box-shadow:4px 4px var(--postal-shadow)
+}
+html[data-bay-theme] #app :is(.topnav,.mobile-tabs,.console-top,.site-header){background:var(--pc-paper);color:var(--pc-ink);border-color:var(--pc-line)}
+html[data-bay-theme] #app :is(.console,.lb-studio,.lb-hero){background:var(--pc-bg);color:var(--pc-ink)}
+html[data-bay-theme] #app :is(.console,.site-header,.composer,.turn) :is(a,.sub,small,.mode){color:var(--pc-ink)}
+html[data-bay-theme] #app :is(.primary,.secondary,.submit,.lb-primary,.lb-controls button,.examples button,.actions button,.console button,.console .link,.topnav nav button,.mobile-tabs button){
+  background:var(--pc-paper);color:var(--pc-ink);border:2px solid var(--pc-line);border-radius:99px;
+}
+html[data-bay-theme] #app :is(.primary,.submit,.lb-primary,.topnav button.active,.mobile-tabs button.active,.lb-controls button.on,.secondary[aria-pressed=true]){
+  background:var(--pc-accent)!important;color:var(--pc-on)!important;
+}
+html[data-bay-theme] #app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){color:var(--pc-ink);background:var(--pc-field);border:2px solid var(--pc-line);border-radius:12px}
+html[data-bay-theme] #app .auth-envelope input{border-width:3px;border-radius:16px}
+html[data-bay-theme] #app :is(button,a,input,textarea,select):focus-visible{outline:3px solid var(--pc-accent);outline-offset:3px}
+@media(max-width:860px){
+  #app .v3.auth-landing>main{padding:28px 6vw}
+  #app .auth-spread{grid-template-columns:minmax(0,1fr);max-width:540px;gap:30px}
+  #app .pc-deck figure{transform:rotate(.55deg)}
+  #app .pc-controls{gap:2px}
+  #app .pc-controls button:not(.pc-dot){padding:5px 9px}
+}

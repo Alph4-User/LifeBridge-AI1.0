@@ -1,0 +1,14 @@
+@font-face {
+  font-family: "Bay Login";
+  src: url("./assets/bay-login.woff2") format("woff2");
+  font-display: swap;
+}
+@font-face {
+  font-family: "Bay Rounded";
+  src: url("./assets/bay-rounded.woff2") format("woff2");
+  font-display: swap;
+}
+:root { --round-font: "Bay Login", "Bay Rounded", "YouYuan", sans-serif; }
+body, #app *, #app input, #app button, #app textarea, #app select {
+  font-family: var(--round-font);
+}

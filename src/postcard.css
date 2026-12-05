@@ -1,0 +1,57 @@
+@font-face{font-family:"ZCOOL KuaiLe";src:url('./assets/postcard-round.woff2') format('woff2');font-display:swap}
+:root[data-bay-theme]{
+  --pc-bg:#f4efe2;--pc-paper:#fffaf0;--pc-ink:#25483a;--pc-sub:#5d7a6c;--pc-line:#25483a;--pc-accent:#2f6b52;--pc-on:#fffaf0;--pc-selected:#dcebd9;--pc-field:#fffdf6;
+  background-color:var(--pc-bg);color-scheme:light;
+}
+.v3[data-postcard]{
+  --paper:var(--pc-bg);--surface:var(--pc-paper);--ink:var(--pc-ink);--muted:var(--pc-sub);--accent:var(--pc-accent);--line:var(--pc-line);--button-text:var(--pc-on);
+  --round-font:"ZCOOL KuaiLe","Bay Rounded","Yuanti SC","YouYuan","幼圆","HarmonyOS Sans SC","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--pc-ink);background:var(--pc-bg);font-family:var(--round-font)
+}
+:root[data-bay-theme=dusk]{color-scheme:dark;--pc-bg:#17294a;--pc-paper:#22385f;--pc-ink:#fbe9cf;--pc-sub:#dbbf9e;--pc-line:#f2c48d;--pc-accent:#f2c48d;--pc-on:#17294a;--pc-selected:#34507f;--pc-field:#1b3050}
+.v3[data-postcard] .auth-spread{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);width:100%}
+.v3[data-postcard] .auth-copy{max-width:480px}
+.v3[data-postcard] .auth-copy h1{margin:0}
+.pc-subtitle{color:var(--pc-ink);margin:12px 0 24px;line-height:1.7}
+.v3[data-postcard] .auth-modes{border:0;margin:0;background:var(--pc-paper);padding:16px 20px 0;border-radius:12px 12px 0 0;gap:8px}
+.v3[data-postcard] .auth-modes button,.pc-controls button{background:transparent;color:var(--pc-ink);border:1px solid transparent;border-radius:7px;padding:6px 12px;min-height:40px;cursor:pointer}
+.v3[data-postcard] .auth-modes button[aria-selected=true]{background:var(--pc-accent);color:var(--pc-on)}
+.v3[data-postcard] #auth-panel{padding:16px 20px 20px;background:var(--pc-paper);border-radius:0 0 12px 12px}
+.v3[data-postcard] #auth-panel label{display:grid;color:var(--pc-ink)}
+.v3[data-postcard] #auth-panel>label{margin:0 0 12px}
+.v3[data-postcard] #auth-panel input{border-color:var(--pc-line)!important;background:var(--pc-field);color:var(--pc-ink)}
+.v3[data-postcard] #auth-panel input:focus{outline:3px solid var(--pc-accent);outline-offset:2px;background:var(--pc-selected)}
+.v3[data-postcard] #auth-panel .primary{background:var(--pc-accent)!important;color:var(--pc-on)!important}
+.v3[data-postcard] button:active:enabled{transform:translateY(3px)}
+.pc-controls{display:flex;align-items:center;justify-content:center;gap:4px;flex-wrap:wrap}
+.pc-deck{min-width:0}
+.pc-deck figure{margin:0;background:var(--pc-paper);border:1px solid var(--pc-line);padding:clamp(8px,1.25vw,18px)}
+.pc-art{position:relative;aspect-ratio:8/5}
+.pc-art canvas{display:block;position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}
+.pc-dissolve-enter-active,.pc-dissolve-leave-active{transition:opacity 350ms linear}
+.pc-dissolve-enter-from,.pc-dissolve-leave-to{opacity:0}
+.pc-deck figcaption{display:flex;align-items:center;justify-content:space-between;margin-top:10px}
+.pc-deck h2,.pc-deck p{margin:0}
+.pc-deck figcaption span{border:1px dashed var(--pc-line);padding:4px 10px;color:var(--pc-ink)}
+.pc-deck figure>p{margin:8px 0 4px}
+.pc-deck figure>small{font-size:12px}
+.pc-controls{margin-top:8px}
+.pc-controls button:hover:enabled{background:var(--pc-selected)}
+@media(max-width:860px){.v3[data-postcard].auth-landing>main{padding:24px max(5vw,16px)}.v3[data-postcard] .auth-spread{grid-template-columns:minmax(0,1fr);max-width:550px;gap:24px;margin:auto}.v3[data-postcard] .auth-copy{max-width:none}}
+@media(prefers-reduced-motion:reduce){.pc-art canvas{transition:none!important}}
+
+html[data-bay-theme] body,.v3[data-postcard].auth-landing,.v3[data-postcard].auth-landing > main {background:var(--pc-bg);color:var(--pc-ink)}
+.v3[data-postcard] {--harbour-teal:var(--pc-accent);--harbour-white:var(--pc-on);--harbour-muted:var(--pc-sub);--harbour-focus:var(--pc-accent);--harbour-field:var(--pc-line)}
+
+/* Day / night switch placement */
+.home-theme-switch{margin:0 0 16px}
+.lb-account-tools .lb-theme-switch{margin-right:6px}
+
+/* Profile wizard side panel: postcard paper instead of a fixed dark-green block. */
+.v3[data-postcard] .profile-scene{background:var(--pc-bg);color:var(--pc-ink);border-right:3px solid var(--pc-line)}
+.v3[data-postcard] .profile-scene::before{display:none}
+.v3[data-postcard] .profile-edition>span{border:2px solid var(--pc-line);color:var(--pc-ink)}
+.v3[data-postcard] :is(.profile-edition small,.profile-scene-copy p,.profile-scene-copy>span,.profile-scene-foot span,.profile-map-note){color:var(--pc-sub)}
+.v3[data-postcard] :is(.profile-scene-copy h2,.profile-scene-foot strong){color:var(--pc-ink);font-family:var(--round-font);letter-spacing:1px}
+.v3[data-postcard] .profile-scene-foot{border-top:2px dashed var(--pc-line)}
+.v3[data-postcard] .profile-map-note{margin-top:-6px}

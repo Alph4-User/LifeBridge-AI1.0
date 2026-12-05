@@ -1,0 +1,73 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {DatabaseSync}=require('node:sqlite');
+const {generate,normalize,deadlineQuotes,collect,prioritize}=require('../lib/career-timeline');
+const {store}=require('../lib/career-store');
+const {search,SearchError}=require('../lib/zhihu');
+const today='2026-12-05', input={cities:['香港','深圳'],industry:'金融',jobType:'校园招聘',graduation:'2027-06-30',target:'',mode:'live'};
+const fixture={Title:'香港金融2027届校园招聘',Url:'https://careers.hsbc.com/jobs/example',ContentText:'申请截止日期为2027年1月31日。'};
+test('only explicit valid dates, reject guesses and ambiguity',()=>{
+ assert.equal(deadlineQuotes(fixture.ContentText)[0].date,'2027-01-31');
+ assert.equal(deadlineQuotes('网申开始：2027年1月1日')[0].event,'opening');
+ assert.equal(deadlineQuotes('Application deadline: 31 January 2027')[0].date,'2027-01-31');
+ assert.equal(deadlineQuotes('Apply by January 31, 2027')[0].date,'2027-01-31');
+ for(const s of ['截止日期2027年2月30日','截止日期1月31日','往年申请截止日期为2027年1月31日','2026年12月1日至2027年1月31日截止'])assert.equal(deadlineQuotes(s).length,0);
+});
+test('employer-domain candidate is not a confirmed vacancy; city, cohort and host matter',()=>{
+ const s=normalize(input,{},today);
+ assert.equal(collect([fixture],'香港','global',s)[0].deadlineCandidate,true);
+ assert.equal(collect([fixture],'深圳','global',s).length,0);
+ for(const [item,source,settings] of [[{...fixture,Title:'香港金融2026届校园招聘'},'global',s],[fixture,'global',{...s,graduation:''}],[{...fixture,Url:'https://careers.hsbc.com.evil.test/jobs'},'global',s],[fixture,'zhihu',s],[{...fixture,ContentText:'申请截止日期为2026年1月31日。'},'global',s]])assert.equal(collect([item],'香港',source,settings)[0].deadlineCandidate,false);
+ const both=collect([{...fixture,ContentText:'网申开始：2027年1月1日。申请截止日期为2027年1月31日。'}],'香港','global',s);
+ assert.deepEqual(both.map(e=>e.event),['opening','deadline']);
+ assert.ok(both.every(e=>e.deadlineCandidate));
+ assert.equal(collect([{...fixture,ContentText:'截止日期2027年1月31日。截止日期2027年2月1日。'}],'香港','global',s)[0].deadlineCandidate,false);
+ assert.throws(()=>normalize({...input,cities:['香港','深圳','广州']},{},today));
+});
+test('search request uses existing adapter, real endpoint shape, authorization and seconds timestamp (mock transport)',async()=>{
+ const mock=async(url,options)=>{
+  assert.equal(url.hostname,'developer.zhihu.com');
+  assert.equal(url.pathname,'/api/v1/content/global_search');
+  assert.equal(url.searchParams.get('Count'),'8');
+  assert.equal(options.headers.Authorization,'Bearer test-secret');
+  assert.match(options.headers['X-Request-Timestamp'],/^\d{10}$/);
+  return Response.json({Code:0,Data:{Items:[fixture]}});
+ };
+ const r=await search('global','香港金融招聘',{key:'test-secret',fetcher:mock});
+ assert.equal(r.items.length,1);
+});
+test('partial and full provider failures are truthful, offline never calls services',async()=>{
+ let calls=0;
+ const p=await generate(input,{}, {today,isConfigured:()=>true,searcher:async(kind)=>{calls++;if(kind==='zhihu')throw new SearchError('test');return {items:[fixture]}},ranker:async(s,t)=>[t[0].id]});
+ assert.equal(calls,5);assert.equal(p.partial,true);assert.equal(p.evidence.filter(e=>e.deadlineCandidate).length,1);
+ assert.ok(p.tasks.every(t=>t.kind==='personal'));
+ const f=await generate(input,{}, {today,isConfigured:()=>true,searcher:async()=>{throw Error('offline')},ranker:()=>assert.fail('must not run')});
+ assert.equal(f.partial,true);assert.equal(f.evidence.length,0);assert.equal(f.providers.at(-1).status,'skipped');
+ const o=await generate({...input,mode:'offline'},{},{today,isConfigured:()=>false,searcher:()=>assert.fail('must not run')});
+ assert.equal(o.providers.length,0);assert.equal(o.evidence.length,0);assert.ok(o.tasks.some(t=>t.title.includes('春季')));
+ await assert.rejects(generate(input,{}, {today,isConfigured:()=>false}),/尚未配置/);
+});
+test('bilingual finance search retains relevant incomplete references without inventing deadlines',()=>{
+ const s=normalize(input,{},today);
+ const item={Title:'Hong Kong Management Trainee',Url:'https://careers.hsbc.com/example',ContentText:'Applications open for our early careers programme.'};
+ assert.equal(collect([item],'香港','global',s)[0].matchLevel,'matched');
+ const ref=collect([{...item,Title:'HSBC careers',ContentText:'Graduate programme'}],'香港','global',s)[0];
+ assert.equal(ref.matchLevel,'reference');assert.equal(ref.deadlineCandidate,false);
+});
+test('Zhida may select only known task IDs, not invent dates or facts',async()=>{
+ const tasks=[{id:'one',title:'准备简历',city:'全部'}];
+ const fetcher=async(url,opts)=>{assert.equal(url,'https://developer.zhihu.com/v1/chat/completions');assert.equal(opts.headers.Authorization,'Bearer test-secret');assert.equal(JSON.parse(opts.body).model,'zhida-fast-1p5');return Response.json({choices:[{message:{content:'{"priorityIds":["one"]}'}}]})};
+ assert.deepEqual(await prioritize(input,tasks,[],{key:'test-secret',fetcher}),['one']);
+ await assert.rejects(prioritize(input,tasks,[],{key:'test-secret',fetcher:async()=>Response.json({choices:[{message:{content:'{"priorityIds":["made-up"]}'}}]})}));
+});
+test('server-side plan store isolates accounts, rejects old plan and invalid tasks',async()=>{
+ const db=new DatabaseSync(':memory:');try{
+ const p=await generate({...input,mode:'offline'},{},{today}),s=store(db);
+ s.save('1',p);assert.equal(s.get('2').plan,null);
+ const id=p.tasks[0].id;assert.deepEqual(s.complete('1',{id,done:true,generatedAt:p.generatedAt}).progress,{[id]:true});
+ assert.equal(s.get('2').plan,null);assert.throws(()=>s.complete('1',{id:'unknown',done:true,generatedAt:p.generatedAt}));
+ assert.throws(()=>s.complete('1',{id,done:true,generatedAt:'old'}));
+ assert.deepEqual(s.save('1',p).progress,{[id]:true});
+ }finally{db.close()}
+});

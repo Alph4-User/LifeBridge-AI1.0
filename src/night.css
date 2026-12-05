@@ -1,0 +1,45 @@
+/* Night mode: one charcoal-black palette with a champagne-gold accent for every page.
+   Replaces the navy "dusk" tokens and the old dark-green journal palette, and maps the
+   hard-coded light greens/whites of older screens onto the same tokens. Loaded last. */
+:root[data-bay-theme=dusk]{
+  color-scheme:dark;
+  --pc-bg:#0e0f12;--pc-paper:#17181d;--pc-ink:#ede7dc;--pc-sub:#a29c90;--pc-line:#3d4049;
+  --pc-accent:#e2b97a;--pc-on:#15130f;--pc-selected:#24262d;--pc-field:#111216;
+  --postal-shadow:#000000b3;
+}
+html[data-bay-theme=dusk] #app .v3{
+  --paper:#0e0f12;--surface:#17181d;--ink:#ede7dc;--muted:#a29c90;--accent:#e2b97a;--line:#2e3138;
+  --warm:#e2b97a;--button-text:#15130f;--sage:#24262d;--sky:#1d2027;--apricot:#2a2520;
+  --cf-main:#e2b97a;--cf-soft:#8790a3;--cf-high:#f0d3a0;--cf-low:#ff8f8f;
+  background:#0e0f12;color:#ede7dc
+}
+html[data-bay-theme=dusk] body{background:#0e0f12}
+
+/* surfaces */
+html[data-bay-theme=dusk] #app .v3 :is(.panel,.overview a,.sidebar,.cf-overview,.cf-details,.cf-events,.hero,.note,.topnav,.mobile-tabs){
+  background:var(--pc-paper);color:var(--pc-ink);border-color:var(--pc-line)
+}
+html[data-bay-theme=dusk] #app .v3 .result.best{background:#1d1c18;border-color:var(--pc-accent)}
+html[data-bay-theme=dusk] #app .v3 .hero p,html[data-bay-theme=dusk] #app .v3 .editorial-home .hero h1{color:var(--pc-ink)}
+
+/* buttons, chips and selected states */
+html[data-bay-theme=dusk] #app .v3 .secondary{background:transparent;color:var(--pc-ink);border-color:var(--pc-line)}
+html[data-bay-theme=dusk] #app .v3 .secondary:hover{border-color:var(--pc-accent)}
+html[data-bay-theme=dusk] #app .v3 :is(.status,.tag,.currency,.question-icon,.lb-tag,.lb-compass,.lb-summary){
+  background:var(--pc-selected);color:var(--pc-ink)
+}
+html[data-bay-theme=dusk] #app .v3 :is(nav button.active,.choices button.chosen,.lb-chips button.on,.lb-modes button.on,.lb-history button.on,.ct-chips button[aria-pressed=true],.year-picker button.selected){
+  background:var(--pc-accent);color:var(--pc-on);border-color:var(--pc-accent)
+}
+
+/* text accents */
+html[data-bay-theme=dusk] #app .v3 :is(.hint,small){color:var(--pc-sub)}
+html[data-bay-theme=dusk] #app .v3 .error,html[data-bay-theme=dusk] #app .v3 .password-mismatch{color:#ff9b9b}
+html[data-bay-theme=dusk] #app .v3 .password-match{color:#c9e6b8}
+html[data-bay-theme=dusk] #app .v3 main a:not(.primary):not(.secondary),html[data-bay-theme=dusk] #app .v3 .lb-summary a{color:var(--pc-accent)}
+html[data-bay-theme=dusk] #app .v3 .lb-warning{background:#2a2520;color:#f0d3a0}
+html[data-bay-theme=dusk] #app .v3 .lb-spinner{border-color:#3d4049;border-top-color:var(--pc-accent)}
+
+/* profile wizard side panel follows the theme instead of a fixed dark green */
+html[data-bay-theme=dusk] #app .v3 .profile-scene{background:#121317;color:var(--pc-ink);border-right:1px solid var(--pc-line)}
+html[data-bay-theme=dusk] #app .v3 .profile-scene::before{display:none}

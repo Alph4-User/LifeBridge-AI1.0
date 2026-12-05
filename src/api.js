@@ -1,0 +1,2 @@
+export async function api(url,data){const r=await fetch(url,data===undefined?{method:'GET'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const x=await r.json();if(!r.ok)throw Error(x.error||'请求失败');return x}
+export const fmt=v=>Math.round(v).toLocaleString('zh-CN');

@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+dist/
+
+/data/
+/.agents/skills/hallmark/
+/.agents/skills/impeccable/
+/.agents/skills/taste-skill/
+/.hallmark/shots/
