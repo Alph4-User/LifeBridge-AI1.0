@@ -153,7 +153,7 @@ const yearLabel=m=>m+'月'
           <div class="cf-filter" aria-label="想看哪些事件"><span>显示：</span><button v-for="(v,k) in KIND" :key="k" type="button" :class="{off:hiddenKinds.includes(k)}" :aria-pressed="!hiddenKinds.includes(k)" @click="toggleKind(k)"><EventIcon :name="v.icon" :size="18"/> {{v.label}}</button><button type="button" class="cf-add" @click="showHabitForm=!showHabitForm">＋ 加我的习惯 / 收入</button></div>
           <form v-if="showHabitForm" class="cf-mark-form" @submit.prevent="addHabit"><div class="cf-presets"><button v-for="p in PRESETS" :key="p.name" type="button" :class="p.kind" @click="usePreset(p)"><EventIcon :name="iconOf({kind:'own',name:p.name})" :size="18"/> {{p.name}}</button></div><select v-model="draft.kind" aria-label="花钱还是进账"><option value="expense">花钱</option><option value="income">进账</option></select><input v-model="draft.name" maxlength="20" placeholder="比如：购物 / 写歌收入" aria-label="名称"><label class="cf-amt">¥<input v-model.number="draft.amount" type="number" min="1" step="100" aria-label="金额（元）"></label><select v-model="draft.freq" aria-label="多久一次"><option v-for="f in FREQ_LIST" :key="f.k" :value="f.k">{{f.label}}</option></select><select v-if="draft.freq!=='monthly'" v-model.number="draft.month" aria-label="哪个月"><option v-for="n in 12" :key="n" :value="n">{{n}} 月</option></select><button class="primary" type="submit" :disabled="!draftOk">加进模拟</button><small>金额按人民币算，三条路都会带上，会真的改变这一年存下的钱。</small></form>
           <ul v-if="myItems.length" class="cf-my-marks" aria-label="我的习惯和收入"><li v-for="it in myItems" :key="it.i" :class="it.kind"><EventIcon :name="it.icon" :size="18"/> {{it.name}} {{it.kind==='income'?'+':'−'}}{{it.amount}} · {{it.times}} <button type="button" :aria-label="'删除 '+it.name" @click="emit('remove-item',it.i)">×</button></li></ul>
-          <ol class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="'t-'+tone(m)"><span class="cf-m-label">{{m.cal}}月</span><span class="cf-m-icons"><i v-for="(it,n) in visibleItems(m)" :key="n" :title="it.label+(it.amount?'：'+shortMoney(it.amount):'')" :class="'k-'+it.k"><EventIcon :name="it.icon" :size="34"/><em>{{it.label}}</em><u v-if="it.amount">{{shortMoney(it.amount)}}</u></i><i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i></span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol>
+          <ol class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="'t-'+tone(m)"><span class="cf-m-label">{{m.cal}}月</span><span class="cf-m-icons"><i v-for="(it,n) in visibleItems(m)" :key="n" :title="it.label+(it.amount?'：'+shortMoney(it.amount):'')" :class="'k-'+it.k"><EventIcon :name="it.icon" :size="34"/><em>{{it.label}}</em><u v-if="it.amount" :class="it.amount<0?'neg':'pos'">{{shortMoney(it.amount)}}</u></i><i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i></span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol>
           <div v-if="yearSummary" class="cf-end"><span><EventIcon name="coin" :size="18"/> 年底共存 <b>{{money(yearSummary.end)}}</b></span><span><EventIcon name="tax" :size="18"/> 最低点 <b>{{money(yearSummary.low.v)}}</b>（{{yearSummary.low.m}}月）</span><span v-if="yearSummary.jobless"><EventIcon name="moon" :size="18"/> 待业 <b>{{yearSummary.jobless}}</b> 个月</span></div>
           </template>
         </section>
@@ -235,4 +235,39 @@ const yearLabel=m=>m+'月'
 .cf-years .y0[aria-selected=true]{background:#b4691f;border-color:#b4691f}
 @media(max-width:560px){.cf-months{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(prefers-reduced-motion:reduce){.cf-months li{transition:none}}
+
+/* year theatre: larger type, clearer tiles */
+.cf-theatre{padding:20px 20px 16px;border-radius:20px}
+.cf-theatre h4{font-size:21px}
+.cf-years button{padding:8px 18px;font-size:15px;border-radius:99px}
+.cf-hide{font-size:14px;padding:7px 16px}
+.cf-filter{gap:8px;margin:14px 0 4px;font-size:14px}
+.cf-filter>span{font-weight:700}
+.cf-filter button{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;font-size:14px;border-radius:99px}
+.cf-filter button:hover{border-color:var(--accent,#438568)}
+.cf-months{grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px;margin:16px 0 12px}
+.cf-months li{position:relative;gap:6px;padding:14px 8px 10px;border-radius:18px;overflow:hidden;box-shadow:0 3px 0 rgba(37,72,58,.1);background:linear-gradient(180deg,var(--surface,#fff),rgba(255,250,240,.7))}
+.cf-months li::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:#8fb59f}
+.cf-months .t-great::before{background:#438568}.cf-months .t-bad::before{background:#c8786f}
+.cf-months li:hover{transform:translateY(-4px);box-shadow:0 8px 14px rgba(37,72,58,.16)}
+.cf-m-label{font-size:14px;font-weight:700;color:var(--ink,#25483a);padding:2px 10px;border-radius:99px;background:rgba(37,72,58,.08)}
+.cf-m-icons{min-height:76px;gap:6px;justify-content:center;font-size:inherit}
+.cf-m-icons i{gap:2px}
+.cf-m-icons .ev-icon{width:42px!important;height:42px!important}
+.cf-m-icons .ev-icon svg{width:26px;height:26px}
+.cf-m-icons em{font-size:13px;font-weight:600;color:var(--ink,#25483a);max-width:104px}
+.cf-m-icons u{font-size:13px;font-weight:800}
+.cf-m-icons u.neg{color:#b94b40}.cf-m-icons u.pos{color:#2f7d55}
+.cf-calm{font-size:26px;color:#b5c4ba}
+.cf-m-bar{height:30px;border-bottom-width:3px}
+.cf-m-bar b{width:46%;border-radius:6px 6px 0 0}
+.cf-m-net{font-size:15px;font-weight:800;padding:2px 10px;border-radius:99px;background:rgba(37,72,58,.07)}
+.t-great .cf-m-net{background:rgba(67,133,104,.2);color:#2a6a4b}.t-bad .cf-m-net{background:rgba(185,75,64,.15);color:#a23a31}
+.cf-end{gap:10px;font-size:15px;margin-top:6px}
+.cf-end span{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border:2px solid var(--line,#d8dfd8);border-radius:14px;background:var(--surface,#fff)}
+.cf-end b{font-size:17px}
+.cf-mark-form{font-size:14px;gap:8px}.cf-mark-form input,.cf-mark-form select{font-size:14px;min-height:38px}
+.cf-presets button{font-size:14px;padding:5px 14px;display:inline-flex;align-items:center;gap:6px}
+.cf-my-marks{font-size:14px}.cf-my-marks li{padding:4px 12px;display:inline-flex;align-items:center;gap:6px}
+@media(max-width:560px){.cf-months{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cf-theatre{padding:14px 12px}}
 </style>
