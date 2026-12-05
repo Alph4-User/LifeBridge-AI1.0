@@ -414,7 +414,7 @@ defineExpose({applyDecisionSuggestion});
   <div class="panel-head"><h3>三种生活的账单</h3><span>{{dirty?'预算还在更新，好了以后就能看未来 12 个月':'金额都换算成人民币'}}</span></div>
   <p v-if="current" class="note" aria-live="polite">以{{current.name}}为现状基准，目前每月结余 ¥{{fmt(current.monthly)}}，通勤 {{current.hours.toFixed(1)}} 小时。</p>
   <p v-else-if="personal" class="note" role="status">你现在的工作地和居住地，不在这三条路线里</p>
-  <p v-if="ledger.length" class="hint">已经把“我的账本”里的 {{ledger.length}} 笔算进去了（按每月平均）。在下面的账本里改，这里会跟着变。</p>
+  <p v-if="ledger.length" class="hint">已经把你在小剧场里加的 {{ledger.length}} 笔算进去了（按每月平均）。在“未来一年模拟”里加减，这里会跟着变。</p>
   <div class="scenario-grid">
     <article v-for="r in orderedRows" :key="r.id" class="panel result" :class="{best:leaders.includes(r)}">
       <div class="panel-head">

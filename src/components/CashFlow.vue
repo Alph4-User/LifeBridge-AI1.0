@@ -214,7 +214,7 @@ const yearLabel=m=>m+'月'
           <line x1="51" x2="480" :y1="simNets.zero" :y2="simNets.zero" class="cf-zero"/>
           <g v-for="(p,i) in simNets.points" :key="i"><rect :x="p.x-11" :y="Math.min(p.y,simNets.zero)" width="22" :height="Math.abs(p.y-simNets.zero)" rx="2" :class="['cf-bar',{'cf-negative':p.v<0,'cf-selected':simMonth===i+1}]" @click="simMonth=i+1"/><text :x="p.x" y="171" text-anchor="middle">{{sim[i].cal}}</text></g>
         </svg>
-        <p class="hint">每根柱子是那个月的中位数；想加自己的开销，到下面的“我的账本”记一笔，图会一起重算。</p>
+        <p class="hint">每根柱子是那个月的中位数；想加自己的开销或收入，用上面“往这一年里加点你的生活”，图会一起重算。</p>
       </section>
       <details class="cf-details"><summary>看 12 个月的详细数字</summary>
       <table class="cash-flow-table">
