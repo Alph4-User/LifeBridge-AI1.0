@@ -29,6 +29,7 @@ async function loadWallet(){try{wallet.value=await request('/api/pet/wallet')}ca
 const inputs=()=>({cities:[...selected.value],industry:industry.value,jobType:jobType.value,season:['校园招聘','暑期实习'].includes(jobType.value)?season.value:'全年',graduation:graduation.value,target:target.value.trim()})
 const dirty=computed(()=>!!plan.value&&JSON.stringify(inputs())!==JSON.stringify(Object.fromEntries(Object.keys(inputs()).map(k=>[k,plan.value.settings[k]]))))
 const doneCount=computed(()=>plan.value?.tasks.filter(t=>progress.value[t.id]).length||0)
+const STAGES=[{at:25,coins:2},{at:50,coins:3},{at:75,coins:4},{at:100,coins:6}]
 const RING=2*Math.PI*52
 const nudge=computed(()=>{const n=plan.value?.tasks.length||0,d=doneCount.value;if(!n)return'';if(d>=n)return'全部完成，太棒了！可以去看看下一步的面试准备。';if(!d)return'先从最上面的「优先做」开始，勾掉第 1 项就有金币。';const left=n-d;return d/n>=.5?'已经过半，再完成 '+left+' 项就通关了！':'好的开始！再完成 1 项，桥桥就多给你鼓一次掌（还剩 '+left+' 项）。'})
 const percent=computed(()=>plan.value?.tasks.length?Math.round(doneCount.value/plan.value.tasks.length*100):0)
@@ -75,7 +76,7 @@ async function generate(mode){if(loading.value||busy.value||saving.value)return;
  finally{if(id===sequence){busy.value=false;controller=null}}
 }
 function cancel(){sequence++;controller?.abort();controller=null;busy.value=false}
-async function complete(t,done){if(saving.value||busy.value||dirty.value)return;saving.value=true;error.value='';try{const r=await request('/api/career/progress',{id:t.id,done,generatedAt:plan.value.generatedAt});progress.value=r.progress;if(r.reward?.wallet){wallet.value=r.reward.wallet;rewardNotice.value=done?(r.reward.amount?'完成任务！+'+r.reward.amount+' 金币，已到账':r.reward.reason==='limit'?'任务已保存，今日4项奖励已领完':'任务已保存，不重复奖励'):'已取消完成状态，已发奖励不重复领取';showCoinNotice(r.reward,{label:done?'职业任务已完成':'任务状态已更新',cancelled:!done})}if(done&&!cheered.has(t.id)){cheered.add(t.id);showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}}catch(e){error.value=e.message}finally{saving.value=false}}
+async function complete(t,done){if(saving.value||busy.value||dirty.value)return;saving.value=true;error.value='';try{const r=await request('/api/career/progress',{id:t.id,done,generatedAt:plan.value.generatedAt});progress.value=r.progress;if(r.reward?.wallet){wallet.value=r.reward.wallet;if(r.milestone){rewardNotice.value='闯过 '+r.milestone.stage+'% 关卡！额外 +'+r.milestone.amount+' 金币🎉';showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}else rewardNotice.value=done?(r.reward.amount?'完成任务！+'+r.reward.amount+' 金币，已到账':r.reward.reason==='limit'?'任务已保存，今日4项奖励已领完':'任务已保存，不重复奖励'):'已取消完成状态，已发奖励不重复领取';showCoinNotice(r.reward,{label:done?'职业任务已完成':'任务状态已更新',cancelled:!done})}if(done&&!cheered.has(t.id)){cheered.add(t.id);showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}}catch(e){error.value=e.message}finally{saving.value=false}}
 onBeforeUnmount(()=>{sequence++;controller?.abort()})
 function windowWallet(){window.dispatchEvent(new CustomEvent('lifebridge-open-wallet'))}
 const fmt=date=>date.slice(5).replace('-',' / ')
@@ -113,7 +114,8 @@ const fmt=date=>date.slice(5).replace('-',' / ')
       <div class="ct-quest-main"><span class="ct-quest-tag"><EventIcon name="spark" :size="20" bare/> 求职闯关进度 · 自动保存</span>
        <h2>{{doneCount}} <i>/ {{plan.tasks.length}}</i> 项已完成</h2>
        <p class="ct-nudge">{{nudge}}</p>
-       <ol class="ct-steps" aria-hidden="true"><li v-for="(t,n) in plan.tasks" :key="t.id" :class="{on:progress[t.id]}"></li></ol></div>
+       <div class="ct-hop"><span class="ct-hopper" :style="{left:'calc('+Math.min(percent,96)+'% - 14px)'}" aria-hidden="true"><Buddy :mood="percent>=100?'cheer':'happy'" :size="34"/></span><ol class="ct-steps" aria-hidden="true"><li v-for="(t,n) in plan.tasks" :key="t.id" :class="{on:progress[t.id]}"></li></ol>
+        <ul class="ct-stages" aria-label="阶段奖励"><li v-for="g in STAGES" :key="g.at" :class="{got:percent>=g.at}" :style="{left:g.at+'%'}"><span>{{percent>=g.at?'✓':'🪙'}}</span><small>{{g.at}}% +{{g.coins}}</small></li></ul></div></div>
       <div class="ct-quest-buddy"><Buddy :mood="percent>=100?'cheer':doneCount?'happy':'wave'" :size="84"/></div></div>
      <div class="ct-reward"><span><EventIcon name="coin" :size="22" bare/> 成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 <b>{{wallet?.today?.career?.used??"—"}} / 4</b></span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
      <p class="ct-muted">{{plan.settings.cities.join(' / ')}} · {{plan.settings.industry}} · {{plan.settings.jobType}}<template v-if="plan.settings.season&&plan.settings.season!=='全年'"> · {{plan.settings.season}}</template> · 生成于 {{plan.settings.today}}</p>
@@ -231,4 +233,9 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 .ct-progress .ct-reward{margin:0;border-radius:0;background:rgba(0,0,0,.16);color:#fff7e6;font-size:16px;padding:14px 26px}.ct-progress .ct-reward b{color:#ffd777;font-size:18px}.ct-progress .ct-reward p{color:#d8ead9;font-size:14px;margin:0;flex-basis:100%}
 .ct-progress .ct-muted{color:#d8ead9;font-size:14px;margin:0;padding:10px 26px}.ct-progress .ct-muted:last-child{padding-bottom:18px}
 .ct-warm-buddy{position:relative;flex:none;border:0;background:#fff3d6;border-radius:50%;width:68px;height:68px;display:grid;place-items:center;cursor:pointer;transition:transform .2s}.ct-warm-buddy:hover{transform:rotate(-8deg) scale(1.06)}.ct-warm-buddy span{position:absolute;right:-4px;top:-4px;font-size:18px}.ct-warm p{font-size:19px;animation:ctq .4s}@keyframes ctq{from{opacity:0;transform:translateY(4px)}}
+.ct-hop{position:relative;padding-top:40px;padding-bottom:36px;max-width:420px}.ct-hop .ct-steps{max-width:none}.ct-hop .ct-steps li{max-width:none}
+.ct-hopper{position:absolute;top:0;transition:left .6s cubic-bezier(.3,1.4,.5,1);animation:ct-hop 1s ease-in-out infinite;pointer-events:none}
+@keyframes ct-hop{0%,100%{transform:translateY(0)}45%{transform:translateY(-10px) rotate(-6deg)}}
+.ct-stages{list-style:none;margin:0;padding:0}.ct-stages li{position:absolute;top:56px;transform:translateX(-50%);text-align:center;font-size:14px;color:#cfe3d2;white-space:nowrap}.ct-stages li:last-child{transform:translateX(-85%)}.ct-stages small{display:block;font-size:13px!important;color:inherit}.ct-stages .got{color:#ffd777;font-weight:800}
+@media(prefers-reduced-motion:reduce){.ct-hopper{animation:none}}
 </style>

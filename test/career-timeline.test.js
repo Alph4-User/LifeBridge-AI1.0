@@ -102,3 +102,14 @@ test('job subtypes and recruiting season narrow the plan', () => {
   a.ok(rolling.some(id => id.includes(':rolling')));
   a.ok(SEASONS.includes('提前批'));
 });
+test('stage bonus is paid once per stage and never repeats after unchecking',async()=>{
+ const db=new DatabaseSync(':memory:');try{
+ const p=await generate({...input,mode:'offline'},{},{today}),s=store(db);s.save('1',p);
+ const gen=p.generatedAt,ids=p.tasks.map(t=>t.id);let total=0,stages=[];
+ for(const id of ids){const r=s.complete('1',{id,done:true,generatedAt:gen});if(r.milestone){stages.push(r.milestone.stage);total+=r.milestone.amount}}
+ assert.deepEqual(stages,[25,50,75,100]);assert.equal(total,15);
+ s.complete('1',{id:ids[0],done:false,generatedAt:gen});
+ const again=s.complete('1',{id:ids[0],done:true,generatedAt:gen});
+ assert.equal(again.milestone,null);
+ }finally{db.close()}
+});
