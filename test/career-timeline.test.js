@@ -71,3 +71,9 @@ test('server-side plan store isolates accounts, rejects old plan and invalid tas
  assert.deepEqual(s.save('1',p).progress,{[id]:true});
  }finally{db.close()}
 });
+const {test:t2}=require('node:test');const a2=require('node:assert/strict');
+t2('every shared career is accepted and has search terms',()=>{
+  const {CAREERS,normalize,INDUSTRIES,CITIES,TYPES}=require('../lib/career-timeline');
+  a2.ok(CAREERS.length>=30);
+  for(const c of CAREERS){a2.ok(INDUSTRIES[c.name]?.length,c.name);a2.equal(normalize({cities:[CITIES[0]],industry:c.name,jobType:TYPES[0],mode:'offline'}).industry,c.name)}
+});

@@ -28,3 +28,32 @@ test('guest entry creates a ready-to-use demo account without registration',asyn
  const other=await (await post('/api/account/guest',{})).json()
  assert.notEqual(other.email,data.email)
 })
+
+test('游客账号过期后连同数据一起清理，在用的游客和真实用户不受影响', () => {
+  const {DatabaseSync} = require('node:sqlite');
+  const {purgeExpiredGuests} = require('../lib/accounts');
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT UNIQUE NOT NULL, salt TEXT, hash BLOB, profile TEXT);
+    CREATE TABLE sessions (token TEXT PRIMARY KEY, uid INTEGER NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE wall_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, text TEXT);
+    CREATE TABLE wall_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, question INTEGER NOT NULL, uid INTEGER NOT NULL);
+    CREATE TABLE career_plans (uid INTEGER PRIMARY KEY, plan TEXT)`);
+  const now = 1_800_000_000_000, add = (id, email) => db.prepare('INSERT INTO users(id,email) VALUES(?,?)').run(id, email);
+  add(1, 'guest-aaaaaaaaaaaaaaaa@guest.lifebridge.invalid'); // expired guest
+  add(2, 'guest-bbbbbbbbbbbbbbbb@guest.lifebridge.invalid'); // guest still in use
+  add(3, 'real@example.com');                                // a real person
+  add(4, 'guest-not-a-real-guest@evil.example');             // looks similar, is not a guest
+  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run('t2', 2, now + 1000);
+  db.prepare('INSERT INTO sessions VALUES(?,?,?)').run('t1', 1, now - 1000);
+  db.prepare('INSERT INTO wall_questions(uid,text) VALUES(1,?),(3,?)').run('游客发的帖', '真人发的帖');
+  db.prepare('INSERT INTO wall_answers(question,uid) VALUES(1,3),(2,1),(2,3)').run();
+  db.prepare('INSERT INTO career_plans VALUES(1,?),(3,?)').run('{}', '{}');
+  assert.equal(purgeExpiredGuests(db, now), 1);
+  assert.deepEqual(db.prepare('SELECT id FROM users ORDER BY id').all().map(r => r.id), [2, 3, 4]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions WHERE uid=1').get().n, 0);
+  assert.deepEqual(db.prepare('SELECT uid FROM wall_questions').all().map(r => r.uid), [3]);
+  assert.deepEqual(db.prepare('SELECT uid FROM career_plans').all().map(r => r.uid), [3]);
+  assert.deepEqual(db.prepare('SELECT question,uid FROM wall_answers').all().map(r => r.uid), [3]); // orphan answer on the removed post is gone too
+  assert.equal(purgeExpiredGuests(db, now), 0);
+  db.close();
+});

@@ -4,7 +4,8 @@ import './studio.css';
 import {drawPetFace,FACE_W,FACE_H} from '../../lib/pixel-face.js';
 function PetFace(){const ref=useRef(null);useEffect(()=>{const g=ref.current?.getContext('2d');if(!g)return;drawPetFace(g);if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;const t=setInterval(()=>{drawPetFace(g,{blink:true});setTimeout(()=>drawPetFace(g),160)},3600);return()=>clearInterval(t)},[]);return <canvas ref={ref} width={FACE_W} height={FACE_H} style={{width:'46px',height:'auto',imageRendering:'pixelated'}}/>}
 import AnswerSources from './AnswerSources.jsx';
-const jobs=['软件工程师','人工智能与数据科学','金融与会计','法律专业','医生与护士','教师与教育','建筑与工程','科研与生物医药','制造与供应链','设计与传媒'];
+import careerList from '../../careers.json';
+const jobs=careerList.filter(c=>!c.profileOnly).map(c=>c.name);
 const cities=['香港','深圳','珠海','澳门','广州','佛山','惠州','东莞','中山','江门','肇庆'];
 const modes=['综合比较','法律法规与执业资格','最新人才与产业政策','地区差异与职业发展','就业权益与跨境合规'];
 function safe(s){try{const u=new URL(s);return ['http:','https:'].includes(u.protocol)?u.href:null}catch{return null}}

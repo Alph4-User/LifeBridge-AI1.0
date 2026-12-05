@@ -8,12 +8,12 @@
 可计算三种路径的现金流、通勤时间与偏好相对评分；支持手动导入知乎搜索 JSON，展示来源卡片，导出文本简报。默认数据为模拟假设。已接入知乎搜索 API。LLM 综合分析、官方政策验证、AI Works 部署仍待接通。没有云数据库。个人资料不会主动发送到外部服务。
 
 ## 限制与待核实
-- 税费估算按单身、无专项附加扣除，公积金按最低 5%，不含花红；跨境路径只算香港税，内地税收居民可能需补税。所有规则数字须每年复核。
+- 税费估算按单身、无专项附加扣除，公积金按最低 5%；一年模拟里的花红/加薪/失业率等参数见下方“数据从哪来”；跨境路径只算香港税，内地税收居民可能需补税。所有规则数字须每年复核。
 - 政策规则是人工摘录的静态快照，政府域名不代表现行有效；冲突检测是关键词启发式，不是事实证明。
 - 前端尚无自动化测试，每次发布前须本地 `npm run build` 并在手机上走一遍主流程。
 
 ## Vue 3 frontend (v0.2)
-On design/frontend-v2: Node 18+ (prefer Node 22), run `npm install`, then `npm start` and open http://localhost:3000. For hot reload use `node server.js` in one terminal and `npm run dev` in another. Source components are in src/components; legacy public files are not used. API paths and payloads unchanged. Build and browser checks pending.
+Node 22.13+，运行 `npm install && npm run build`，然后 `npm start`，打开 http://localhost:3001 。 For hot reload use `node server.js` in one terminal and `npm run dev` in another. Source components are in src/components; legacy public files are not used. API paths and payloads unchanged. Build and browser checks pending.
 
 ## 本地知乎 API 配置
 
@@ -36,3 +36,10 @@ On design/frontend-v2: Node 18+ (prefer Node 22), run `npm install`, then `npm s
 - 更新数据：改 `SIM_ENTRIES` 里的 `value`、`source.date`，`npm test` 会检查每条公布数据都有链接、日期和可核对的关键词。
 
 没有可靠统计的东西（旅行、回家、人情、聚餐）不进默认模型，由用户在“我的账本”里自己记。
+
+## 近期新增
+- `src/careers.json`：全站唯一职业列表，决策助手、职业规划、个人资料和后端时间线共用，增删职业只改这一处。
+- 人群留言板（发现页）：按人群分圈子（`lib/discover.js` 的 CIRCLES），支持发帖、回答、“有用”点赞；旧库启动时自动迁移。
+- 乔乔陪伴：完成时间线事项、发帖或回答后弹出鼓励（`src/lib/companion.js`）。
+- 职业规划时间线改为横向圆点轨道，自动滚到“今天”。
+- 游客账号过期自动清理，并按 IP 限制每小时游客创建数。

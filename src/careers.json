@@ -1,0 +1,519 @@
+[
+ {
+  "name": "学生",
+  "sector": "",
+  "en": "",
+  "terms": [],
+  "prep": "整理课程项目、实习和活动经历，先想清楚最想投哪一类岗位。",
+  "profileOnly": true
+ },
+ {
+  "name": "教师／教育从业者",
+  "sector": "教育",
+  "en": "education",
+  "terms": [
+   "教育",
+   "教师",
+   "培训",
+   "学校",
+   "教研",
+   "education",
+   "teacher",
+   "school",
+   "teaching"
+  ],
+  "prep": "准备教学展示或试讲材料，整理教育相关经历和证书要求。"
+ },
+ {
+  "name": "医生",
+  "sector": "医疗",
+  "en": "healthcare",
+  "terms": [
+   "医疗",
+   "医院",
+   "医生",
+   "临床",
+   "医学",
+   "hospital",
+   "clinical",
+   "medical",
+   "doctor"
+  ],
+  "prep": "核对执业资格与规培要求，整理临床或科研经历。"
+ },
+ {
+  "name": "护士",
+  "sector": "护理",
+  "en": "nursing",
+  "terms": [
+   "护理",
+   "护士",
+   "医院",
+   "nurse",
+   "nursing",
+   "hospital",
+   "healthcare"
+  ],
+  "prep": "核对执业注册要求，整理实习科室和护理经历。"
+ },
+ {
+  "name": "会计",
+  "sector": "会计",
+  "en": "accounting",
+  "terms": [
+   "会计",
+   "财务",
+   "审计",
+   "税务",
+   "accounting",
+   "finance",
+   "tax",
+   "audit"
+  ],
+  "prep": "准备财务与会计基础、证书进度（如 CPA、ACCA）和英文自我介绍。",
+  "finance": true
+ },
+ {
+  "name": "审计",
+  "sector": "审计",
+  "en": "audit",
+  "terms": [
+   "审计",
+   "会计",
+   "audit",
+   "assurance",
+   "accounting",
+   "professional services"
+  ],
+  "prep": "准备审计流程和财务基础案例，核实证书与实习要求。",
+  "finance": true
+ },
+ {
+  "name": "金融／银行从业者",
+  "sector": "金融",
+  "en": "finance",
+  "terms": [
+   "金融",
+   "银行",
+   "券商",
+   "保险",
+   "投资",
+   "资管",
+   "财务",
+   "会计",
+   "证券",
+   "基金",
+   "finance",
+   "bank",
+   "investment",
+   "financial",
+   "banking",
+   "asset management",
+   "wealth management",
+   "fintech",
+   "insurance"
+  ],
+  "prep": "准备财务与市场基础、岗位案例、英文自我介绍，核实证书要求。",
+  "finance": true
+ },
+ {
+  "name": "行政／文员",
+  "sector": "行政",
+  "en": "administration",
+  "terms": [
+   "行政",
+   "文员",
+   "助理",
+   "办公室",
+   "administrative",
+   "assistant",
+   "office",
+   "admin"
+  ],
+  "prep": "整理办公软件、沟通协调和流程管理的经历，准备中英文沟通示例。"
+ },
+ {
+  "name": "软件工程师",
+  "sector": "软件",
+  "en": "software engineer",
+  "terms": [
+   "互联网",
+   "科技",
+   "软件",
+   "计算机",
+   "技术",
+   "研发",
+   "数据",
+   "IT",
+   "technology",
+   "software",
+   "engineering",
+   "tech"
+  ],
+  "prep": "整理项目、技术栈与可量化成果，准备算法题和系统设计。"
+ },
+ {
+  "name": "数据分析师",
+  "sector": "数据",
+  "en": "data analyst",
+  "terms": [
+   "数据",
+   "分析",
+   "商业智能",
+   "数据分析",
+   "data",
+   "analyst",
+   "analytics",
+   "bi",
+   "sql"
+  ],
+  "prep": "整理数据项目与分析结论，练习 SQL 和业务指标题。"
+ },
+ {
+  "name": "AI 工程师",
+  "sector": "人工智能",
+  "en": "AI engineer",
+  "terms": [
+   "人工智能",
+   "AI",
+   "算法",
+   "机器学习",
+   "大模型",
+   "深度学习",
+   "machine learning",
+   "artificial intelligence",
+   "algorithm",
+   "LLM"
+  ],
+  "prep": "整理模型或算法项目与论文，准备机器学习基础和工程实现题。"
+ },
+ {
+  "name": "产品经理",
+  "sector": "产品",
+  "en": "product manager",
+  "terms": [
+   "产品",
+   "产品经理",
+   "product manager",
+   "product",
+   "pm"
+  ],
+  "prep": "整理产品案例和数据驱动的改进，准备产品分析与需求拆解题。"
+ },
+ {
+  "name": "设计师",
+  "sector": "设计",
+  "en": "designer",
+  "terms": [
+   "设计",
+   "UI",
+   "UX",
+   "视觉",
+   "交互",
+   "design",
+   "designer",
+   "creative"
+  ],
+  "prep": "整理作品集，准备设计思路讲解和设计评审问题。"
+ },
+ {
+  "name": "市场营销",
+  "sector": "市场",
+  "en": "marketing",
+  "terms": [
+   "市场",
+   "营销",
+   "品牌",
+   "推广",
+   "marketing",
+   "brand",
+   "communications"
+  ],
+  "prep": "整理营销案例与数据结果，准备品牌和渠道分析题。"
+ },
+ {
+  "name": "销售／商务拓展",
+  "sector": "销售",
+  "en": "sales",
+  "terms": [
+   "销售",
+   "商务",
+   "拓展",
+   "客户",
+   "sales",
+   "business development",
+   "account"
+  ],
+  "prep": "整理客户沟通与业绩案例，准备销售场景模拟。"
+ },
+ {
+  "name": "电商运营",
+  "sector": "电商",
+  "en": "e-commerce",
+  "terms": [
+   "电商",
+   "运营",
+   "直播",
+   "e-commerce",
+   "ecommerce",
+   "operations",
+   "merchandising"
+  ],
+  "prep": "整理运营数据和活动复盘，准备平台规则与增长指标题。"
+ },
+ {
+  "name": "人力资源",
+  "sector": "人力资源",
+  "en": "human resources",
+  "terms": [
+   "人力资源",
+   "HR",
+   "招聘",
+   "培训",
+   "human resources",
+   "talent",
+   "recruiting"
+  ],
+  "prep": "整理招聘、培训或员工关系经历，了解劳动法相关基础。"
+ },
+ {
+  "name": "物流／供应链",
+  "sector": "供应链",
+  "en": "supply chain",
+  "terms": [
+   "物流",
+   "供应链",
+   "采购",
+   "仓储",
+   "logistics",
+   "supply chain",
+   "procurement",
+   "operations"
+  ],
+  "prep": "整理供应链或运营项目，准备流程优化和成本分析案例。"
+ },
+ {
+  "name": "餐饮／零售服务",
+  "sector": "零售",
+  "en": "retail",
+  "terms": [
+   "餐饮",
+   "零售",
+   "门店",
+   "服务",
+   "retail",
+   "hospitality",
+   "food",
+   "store"
+  ],
+  "prep": "整理门店或服务经历，准备客户服务和团队管理场景题。"
+ },
+ {
+  "name": "律师／法务",
+  "sector": "法律",
+  "en": "legal",
+  "terms": [
+   "法律",
+   "法务",
+   "律师",
+   "合规",
+   "legal",
+   "lawyer",
+   "compliance",
+   "counsel"
+  ],
+  "prep": "整理法律实习与案例分析，核实资格考试与培训要求。"
+ },
+ {
+  "name": "建筑／土木工程",
+  "sector": "建筑",
+  "en": "civil engineering",
+  "terms": [
+   "建筑",
+   "土木",
+   "工程",
+   "建造",
+   "construction",
+   "civil",
+   "architecture",
+   "engineering"
+  ],
+  "prep": "整理工程项目与设计经历，核实注册和证书要求。"
+ },
+ {
+  "name": "房地产",
+  "sector": "地产",
+  "en": "real estate",
+  "terms": [
+   "房地产",
+   "地产",
+   "物业",
+   "置业",
+   "real estate",
+   "property",
+   "surveyor"
+  ],
+  "prep": "整理地产相关实习，了解当地行业资质和市场基础。"
+ },
+ {
+  "name": "传媒／内容创作",
+  "sector": "传媒",
+  "en": "media",
+  "terms": [
+   "传媒",
+   "媒体",
+   "内容",
+   "编辑",
+   "记者",
+   "media",
+   "content",
+   "journalist",
+   "editor"
+  ],
+  "prep": "整理作品和发表链接，准备选题策划与内容分析案例。"
+ },
+ {
+  "name": "科研／学术",
+  "sector": "科研",
+  "en": "research",
+  "terms": [
+   "科研",
+   "研究",
+   "学术",
+   "实验室",
+   "research",
+   "academic",
+   "laboratory",
+   "scientist"
+  ],
+  "prep": "整理论文和研究项目，核对导师或实验室招聘节奏。"
+ },
+ {
+  "name": "医药／生物",
+  "sector": "生物医药",
+  "en": "biotech",
+  "terms": [
+   "医药",
+   "生物",
+   "制药",
+   "药物",
+   "pharma",
+   "biotech",
+   "biomedical",
+   "life science"
+  ],
+  "prep": "整理实验与研究经历，准备专业基础和行业认知。"
+ },
+ {
+  "name": "政府／公共服务",
+  "sector": "公共服务",
+  "en": "public sector",
+  "terms": [
+   "政府",
+   "公务员",
+   "公共",
+   "事业单位",
+   "civil service",
+   "government",
+   "public sector"
+  ],
+  "prep": "核对报考条件和考试时间，整理笔试面试准备清单。"
+ },
+ {
+  "name": "能源／环保",
+  "sector": "能源",
+  "en": "energy",
+  "terms": [
+   "能源",
+   "环保",
+   "新能源",
+   "电力",
+   "碳",
+   "energy",
+   "environment",
+   "sustainability",
+   "renewable"
+  ],
+  "prep": "整理相关项目与研究，了解行业政策与主要雇主。"
+ },
+ {
+  "name": "酒店／旅游",
+  "sector": "旅游",
+  "en": "hospitality",
+  "terms": [
+   "酒店",
+   "旅游",
+   "会展",
+   "hotel",
+   "tourism",
+   "hospitality",
+   "travel"
+  ],
+  "prep": "整理服务与外语经历，准备客户沟通和突发处理案例。"
+ },
+ {
+  "name": "机械／电子工程师",
+  "sector": "工程",
+  "en": "engineering",
+  "terms": [
+   "机械",
+   "电子",
+   "制造",
+   "硬件",
+   "工程",
+   "engineering",
+   "manufacturing",
+   "hardware",
+   "electronics"
+  ],
+  "prep": "整理工程项目、实验或实习成果，准备专业基础与实际案例。"
+ },
+ {
+  "name": "咨询顾问",
+  "sector": "咨询",
+  "en": "consulting",
+  "terms": [
+   "咨询",
+   "顾问",
+   "战略",
+   "consulting",
+   "advisory",
+   "strategy",
+   "professional services"
+  ],
+  "prep": "练习案例分析、结构化表达和行业研究。"
+ },
+ {
+  "name": "投资／证券",
+  "sector": "投资",
+  "en": "investment",
+  "terms": [
+   "投资",
+   "证券",
+   "基金",
+   "资管",
+   "券商",
+   "investment",
+   "securities",
+   "asset management",
+   "equity",
+   "capital markets"
+  ],
+  "prep": "准备市场与估值基础、投资案例和英文自我介绍，核实证书要求。",
+  "finance": true
+ },
+ {
+  "name": "保险",
+  "sector": "保险",
+  "en": "insurance",
+  "terms": [
+   "保险",
+   "精算",
+   "insurance",
+   "actuarial",
+   "underwriting"
+  ],
+  "prep": "整理精算或风险相关课程与实习，核实资格考试要求。",
+  "finance": true
+ }
+]

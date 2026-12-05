@@ -189,10 +189,10 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
   <nav aria-label="主导航"><button v-for="t in tabs" :key="t[0]" :class="{active:page===t[0]}" :aria-current="page===t[0]?'page':undefined" @click="go(t[0])">{{t[1]}}</button></nav>
   <div class="lb-account-tools">
     <ThemeSwitch class="lb-theme-switch"/>
-    <a class="lb-admin-link" href="/admin">管理入口</a>
+    <a v-if="role==='admin'" class="lb-admin-link" href="/admin">管理入口</a>
     <details v-if="account" ref="accountMenu" class="lb-account-menu">
       <summary :aria-label="'个人账户：'+accountName"><span class="lb-avatar" aria-hidden="true">{{avatarLetter}}</span><span class="lb-account-copy"><strong>{{accountName}}</strong><small>{{role==='admin'?'管理员':'个人资料'}}</small></span><span class="lb-chevron" aria-hidden="true">⌄</span></summary>
-      <div class="lb-account-pop"><div class="lb-account-identity"><strong>{{accountName}}</strong><small>{{account}}</small></div><button type="button" :disabled="busy" @click="editAccount">修改资料</button><a href="/admin">管理入口 ↗</a><button class="lb-signout" type="button" :disabled="busy" @click="logout">退出登录</button></div>
+      <div class="lb-account-pop"><div class="lb-account-identity"><strong>{{accountName}}</strong><small>{{account}}</small></div><button type="button" :disabled="busy" @click="editAccount">修改资料</button><a v-if="role==='admin'" href="/admin">管理入口 ↗</a><button class="lb-signout" type="button" :disabled="busy" @click="logout">退出登录</button></div>
     </details>
     <button v-else class="lb-guest-login" :disabled="busy" @click="go('home')"><span class="lb-avatar" aria-hidden="true">◎</span><span>登录</span></button>
   </div>
@@ -266,7 +266,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
       :initial-question="question"
     />
 
-<Discover v-if="page==='discover'" :key="account" :account="account" @login="pendingPage='discover';go('home')"/>
+<Discover v-if="page==='discover'" :key="account" :account="account" :profile="profile" @login="pendingPage='discover';go('home')"/>
 <div v-if="debugMode" v-show="page==='sources'"><Evidence @evidence="evidence=$event"/><div class="panel"><h3>你的数据与隐私</h3><p>你的资料存在我们自己的服务器上；导入的资料和计算也只在我们的后端处理。</p></div></div>
 </main><footer v-if="page!=='home'">这里的内容来自公开资料和你填的信息，只供参考，不算法律、移民、税务或理财建议。</footer>
 <nav v-show="page!=='home'" class="mobile-tabs lb-mobile-tabs" :style="{gridTemplateColumns: 'repeat('+tabs.length+',minmax(0,1fr))'}" aria-label="手机导航"><button v-for="t in tabs" :key="t[0]" :class="{active:page===t[0]}" :aria-current="page===t[0]?'page':undefined" @click="go(t[0])">{{t[1]}}</button></nav>

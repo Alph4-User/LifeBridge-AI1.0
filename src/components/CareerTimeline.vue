@@ -1,14 +1,19 @@
 <script setup>
 import PetFace from './PetFace.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
-import {computed,onMounted,onBeforeUnmount,ref} from 'vue'
+import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
+import {showCheer} from '../lib/companion.js'
+import careerList from '../careers.json'
 const props=defineProps({profile:Object,embedded:Boolean})
 defineEmits(['back','ask'])
 const cities=['香港','深圳','广州','珠海','澳门','东莞','佛山','中山','惠州','江门','肇庆']
-const industries=['互联网/科技','金融','制造/工程','咨询/专业服务','其他/未确定']
+// Same list as the decision assistant and the profile form (src/careers.json).
+const baseIndustries=[...careerList.filter(c=>!c.profileOnly).map(c=>c.name),'其他/未确定']
+const restoredIndustry=ref('')
+const industries=computed(()=>restoredIndustry.value&&!baseIndustries.includes(restoredIndustry.value)?[...baseIndustries,restoredIndustry.value]:baseIndustries)
 const jobTypes=['校园招聘','实习','社会招聘']
 const career=String(props.profile?.targetCareer||props.profile?.career||'')
-const defaultIndustry=/金融|银行|券商|保险|投资|资管|财务/.test(career)?'金融':/互联网|科技|软件|计算机|程序|产品|数据|IT/i.test(career)?'互联网/科技':/咨询|审计|法律/.test(career)?'咨询/专业服务':/制造|工程|机械|电子|供应链/.test(career)?'制造/工程':'其他/未确定'
+const defaultIndustry=baseIndustries.includes(career)?career:careerList.find(c=>!c.profileOnly&&career&&c.terms.some(t=>t.length>1&&career.toLowerCase().includes(t.toLowerCase())))?.name||'其他/未确定'
 const firstCity=cities.includes(props.profile?.work)?props.profile.work:cities.includes(props.profile?.home)?props.profile.home:'香港'
 const selected=ref([firstCity,firstCity==='香港'?'深圳':'香港']),industry=ref(defaultIndustry),jobType=ref(props.profile?.stage==='港校应届毕业生'?'校园招聘':'社会招聘'),graduation=ref(''),target=ref('')
 const plan=ref(null),progress=ref({}),loading=ref(true),busy=ref(false),saving=ref(false),error=ref(''),cityFilter=ref('全部')
@@ -20,7 +25,17 @@ const dirty=computed(()=>!!plan.value&&JSON.stringify(inputs())!==JSON.stringify
 const doneCount=computed(()=>plan.value?.tasks.filter(t=>progress.value[t.id]).length||0)
 const percent=computed(()=>plan.value?.tasks.length?Math.round(doneCount.value/plan.value.tasks.length*100):0)
 const matching=e=>cityFilter.value==='全部'||e.city===cityFilter.value||e.city==='全部'
-const timeline=computed(()=>[...(plan.value?.tasks||[]),...(plan.value?.evidence||[]).filter(e=>e.deadlineCandidate).map(e=>({...e,id:'e:'+e.id,kind:'deadline',detail:e.dateStatus}))].filter(matching).sort((a,b)=>a.date.localeCompare(b.date)))
+const timelineBase=computed(()=>[...(plan.value?.tasks||[]),...(plan.value?.evidence||[]).filter(e=>e.deadlineCandidate).map(e=>({...e,id:'e:'+e.id,kind:'deadline',detail:e.dateStatus}))].filter(matching).sort((a,b)=>a.date.localeCompare(b.date)))
+// The rail adds a "today" node so it is obvious where the user is standing.
+const timeline=computed(()=>{
+ const rows=[...timelineBase.value]
+ if(plan.value?.settings?.today)rows.push({id:'today',kind:'today',date:plan.value.settings.today,title:'今天',detail:'从这里往右，是接下来要做的事。',city:'全部'})
+ return rows.sort((a,b)=>a.date.localeCompare(b.date)||(a.kind==='today'?-1:b.kind==='today'?1:0))
+})
+const track=ref(null)
+const scrollTrack=dir=>track.value?.scrollBy({left:dir*Math.max(240,track.value.clientWidth*.8),behavior:'smooth'})
+watch(()=>[plan.value?.generatedAt,cityFilter.value],async()=>{await nextTick();const el=track.value?.querySelector('[data-today]');if(el)track.value.scrollTo({left:Math.max(0,el.offsetLeft-12)})})
+const cheered=new Set()
 const evidence=computed(()=>(plan.value?.evidence||[]).filter(matching))
 const priority=computed(()=>(plan.value?.tasks||[]).filter(t=>plan.value.priorityIds.includes(t.id)&&!progress.value[t.id]))
 const successful=computed(()=>plan.value?.providers.filter(p=>p.provider!=='zhida'&&['ok','empty'].includes(p.status)).length||0)
@@ -34,15 +49,15 @@ async function request(path,body,signal){
  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'服务暂时不可用');return d
 }
-function apply(data,restore=false){plan.value=data.plan;progress.value=data.progress||{};cityFilter.value='全部';if(restore&&data.plan){const s=data.plan.settings;selected.value=[...s.cities];industry.value=s.industry;jobType.value=s.jobType;graduation.value=s.graduation;target.value=s.target}}
+function apply(data,restore=false){plan.value=data.plan;progress.value=data.progress||{};cityFilter.value='全部';if(restore&&data.plan){const s=data.plan.settings;selected.value=[...s.cities];restoredIndustry.value=s.industry;industry.value=s.industry;jobType.value=s.jobType;graduation.value=s.graduation;target.value=s.target}}
 onMounted(async()=>{loadWallet();const ctrl=new AbortController();controller=ctrl;try{apply(await request('/api/career/timeline',undefined,ctrl.signal),true)}catch(e){if(!ctrl.signal.aborted)error.value=e.message}finally{if(!ctrl.signal.aborted)loading.value=false;controller=null}})
 async function generate(mode){if(loading.value||busy.value||saving.value)return;error.value='';busy.value=true;const id=++sequence,ctrl=new AbortController();controller=ctrl;
- try{const data=await request('/api/career/timeline',{...inputs(),mode},ctrl.signal);if(id===sequence)apply(data)}
+ try{const data=await request('/api/career/timeline',{...inputs(),mode},ctrl.signal);if(id===sequence){apply(data);showCheer({type:'plan'})}}
  catch(e){if(id===sequence&&!ctrl.signal.aborted)error.value=e.message}
  finally{if(id===sequence){busy.value=false;controller=null}}
 }
 function cancel(){sequence++;controller?.abort();controller=null;busy.value=false}
-async function complete(t,done){if(saving.value||busy.value||dirty.value)return;saving.value=true;error.value='';try{const r=await request('/api/career/progress',{id:t.id,done,generatedAt:plan.value.generatedAt});progress.value=r.progress;if(r.reward?.wallet){wallet.value=r.reward.wallet;rewardNotice.value=done?(r.reward.amount?'完成任务！+'+r.reward.amount+' 金币，已到账':r.reward.reason==='limit'?'任务已保存，今日4项奖励已领完':'任务已保存，不重复奖励'):'已取消完成状态，已发奖励不重复领取';showCoinNotice(r.reward,{label:done?'职业任务已完成':'任务状态已更新',cancelled:!done})}}catch(e){error.value=e.message}finally{saving.value=false}}
+async function complete(t,done){if(saving.value||busy.value||dirty.value)return;saving.value=true;error.value='';try{const r=await request('/api/career/progress',{id:t.id,done,generatedAt:plan.value.generatedAt});progress.value=r.progress;if(r.reward?.wallet){wallet.value=r.reward.wallet;rewardNotice.value=done?(r.reward.amount?'完成任务！+'+r.reward.amount+' 金币，已到账':r.reward.reason==='limit'?'任务已保存，今日4项奖励已领完':'任务已保存，不重复奖励'):'已取消完成状态，已发奖励不重复领取';showCoinNotice(r.reward,{label:done?'职业任务已完成':'任务状态已更新',cancelled:!done})}if(done&&!cheered.has(t.id)){cheered.add(t.id);showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}}catch(e){error.value=e.message}finally{saving.value=false}}
 onBeforeUnmount(()=>{sequence++;controller?.abort()})
 function windowWallet(){window.dispatchEvent(new CustomEvent('lifebridge-open-wallet'))}
 const fmt=date=>date.slice(5).replace('-',' / ')
@@ -51,21 +66,22 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 <section class="ct" aria-label="职业规划">
  <div v-if="!embedded" class="ct-top"><button class="secondary" @click="$emit('back')">← 返回决策助手</button><span>CAREER COMPASS</span></div>
  <div class="ct-hero"><div><p class="ct-kicker">CAREER COMPASS · 从决定到行动</p><h1>我的职业规划</h1><p>按你想做的工作和想去的城市，排好求职准备，盯住招聘时间。</p></div><div class="ct-orbit" aria-hidden="true"><PetFace happy/></div></div>
- <div class="ct-layout">
-  <aside class="ct-card ct-settings">
+ <div class="ct-stack">
+  <section class="ct-card ct-settings">
    <h2>我的求职目标</h2><p v-if="profile" class="ct-muted">来自个人档案 · {{profile.stage||'职业探索'}} · {{career||'方向待定'}}</p>
    <fieldset :disabled="busy||saving||loading">
-    <legend>就业城市（最多两个）</legend><div class="ct-chips"><button v-for="c in cities" :key="c" type="button" :aria-pressed="selected.includes(c)" @click="toggleCity(c)">{{c}}</button></div>
-    <label>目标行业<select v-model="industry"><option v-for="i in industries" :key="i">{{i}}</option></select></label>
-    <label>招聘类型<select v-model="jobType"><option v-for="j in jobTypes" :key="j">{{j}}</option></select></label>
-    <label>毕业日期（可选）<input v-model="graduation" type="date"></label>
-    <label>关注岗位 / 企业（可选）<input v-model="target" maxlength="50" placeholder="例如：产品经理、腾讯"></label>
-    <p class="ct-muted">实时搜索只会发出城市、行业、招聘类型、毕业年份和你填的岗位或公司。别填姓名、电话这类个人信息。</p>
-    <div class="ct-buttons"><button class="primary" @click="generate('live')">{{busy?'正在检索…':'联网搜一下再生成'}}</button><button class="secondary" @click="generate('offline')">只生成准备计划</button></div>
+    <div class="ct-form">
+     <div class="ct-cities"><legend>就业城市（最多两个）</legend><div class="ct-chips"><button v-for="c in cities" :key="c" type="button" :aria-pressed="selected.includes(c)" @click="toggleCity(c)">{{c}}</button></div></div>
+     <label>目标职业 / 行业<select v-model="industry"><option v-for="i in industries" :key="i">{{i}}</option></select></label>
+     <label>招聘类型<select v-model="jobType"><option v-for="j in jobTypes" :key="j">{{j}}</option></select></label>
+     <label>毕业日期（可选）<input v-model="graduation" type="date"></label>
+     <label>关注岗位 / 企业（可选）<input v-model="target" maxlength="50" placeholder="例如：产品经理、腾讯"></label>
+    </div>
+    <p class="ct-muted">实时搜索只会发出城市、职业、招聘类型、毕业年份和你填的岗位或公司。别填姓名、电话这类个人信息。</p>
+    <div class="ct-buttons"><button class="primary" @click="generate('live')">{{busy?'正在检索…':'联网搜一下再生成'}}</button><button class="secondary" @click="generate('offline')">只生成准备计划</button><button v-if="busy" type="button" class="secondary" @click="cancel">取消检索</button></div>
    </fieldset>
-   <button v-if="busy" class="secondary" @click="cancel">取消检索</button>
    <p v-if="dirty" class="ct-muted">目标改了，要重新生成，存好的计划才会更新。</p>
-  </aside>
+  </section>
   <div class="ct-main">
    <p v-if="loading" role="status">正在加载你的职业计划…</p>
    <p v-if="error" class="ct-error" role="alert">{{error}}。已有计划不受影响。</p>
@@ -82,18 +98,24 @@ const fmt=date=>date.slice(5).replace('-',' / ')
     </div>
     <div v-if="priority.length" class="ct-card ct-priority"><small>先做这几件事 · {{plan.prioritySource}}</small><h2>近期优先事项</h2><div v-for="t in priority" :key="t.id" class="ct-priority-row"><span>{{t.title}}</span><span>{{t.date}}</span></div></div>
     <div class="ct-card">
-     <div class="ct-between"><h2>求职行动日历</h2><span class="ct-muted">{{timeline.length}} 个节点</span></div>
+     <div class="ct-between"><h2>求职行动日历</h2><span class="ct-muted">{{timeline.length-1}} 个节点 · 左右滑动查看</span></div>
      <div class="ct-chips"><button v-for="c in ['全部',...plan.settings.cities]" :key="c" :aria-pressed="cityFilter===c" @click="cityFilter=c">{{c}}</button></div>
      <p class="ct-muted">你的任务日期只是建议；公司摘要里的日期也不一定是截止日，点原文确认。</p>
-     <ol class="ct-timeline">
-      <li v-for="t in timeline" :key="t.id" :class="{completed:progress[t.id],candidate:t.kind==='deadline'}">
-       <div class="ct-date"><b>{{fmt(t.date)}}</b><small>{{t.date.slice(0,4)}}</small></div>
-       <article><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘日期待核实':'个人计划'}}</span></div><h3>{{t.title}}</h3><p>{{t.detail}}</p>
-        <label v-if="t.kind==='personal'" class="ct-check"><input type="checkbox" :checked="!!progress[t.id]" :disabled="busy||saving||dirty" @change="complete(t,$event.target.checked)"> 标记完成</label>
-        <template v-else><blockquote>{{t.quote}}</blockquote><a :href="t.url" target="_blank" rel="noopener noreferrer">核对企业原文 ↗</a></template>
-       </article>
-      </li>
-     </ol>
+     <div class="ct-rail">
+      <button type="button" class="ct-nav" aria-label="往前翻" @click="scrollTrack(-1)">‹</button>
+      <ol ref="track" class="ct-track" tabindex="0" aria-label="求职行动时间线，可以左右滑动">
+       <li v-for="t in timeline" :key="t.id" :class="[t.kind==='today'?'is-today':t.kind==='deadline'?'is-candidate':'is-task',{'is-done':progress[t.id]}]" :data-today="t.kind==='today'?'':null">
+        <div class="ct-when"><b>{{t.kind==='today'?'今天':fmt(t.date)}}</b><small>{{t.kind==='today'?fmt(t.date):t.date.slice(0,4)}}</small></div>
+        <span class="ct-dot" aria-hidden="true">{{progress[t.id]?'✓':''}}</span>
+        <article v-if="t.kind!=='today'"><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘日期待核实':'个人计划'}}</span></div><h3>{{t.title}}</h3><p>{{t.detail}}</p>
+         <label v-if="t.kind==='personal'" class="ct-check"><input type="checkbox" :checked="!!progress[t.id]" :disabled="busy||saving||dirty" @change="complete(t,$event.target.checked)"> 标记完成</label>
+         <template v-else><blockquote>{{t.quote}}</blockquote><a :href="t.url" target="_blank" rel="noopener noreferrer">核对企业原文 ↗</a></template>
+        </article>
+        <p v-else class="ct-today-note">{{t.detail}}</p>
+       </li>
+      </ol>
+      <button type="button" class="ct-nav" aria-label="往后翻" @click="scrollTrack(1)">›</button>
+     </div>
     </div>
     <div v-if="plan.mode==='live'" class="ct-card"><h2>招聘资料与经验</h2><p class="ct-muted">这里只放这次搜到的资料。往年的日期、非官方说法、没写清是哪一届的，都不能当成确定的申请时间。</p><p v-if="!evidence.length" class="ct-muted">没找到合适的资料，可以改改目标或者等会儿再试。准备计划照样能用。</p>
      <article v-for="e in evidence" :key="e.id" class="ct-evidence"><small>{{e.matchLevel==='reference'?'检索方向：':''}}{{e.city}} · {{e.category}}</small><h3>{{e.title}}</h3><p v-if="e.matchNote" class="ct-muted">{{e.matchNote}}</p><p v-if="e.date">{{e.date}} · {{e.dateStatus}}</p><details v-if="e.quote"><summary>查看摘要依据</summary><blockquote>{{e.quote}}</blockquote></details><a :href="e.url" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></article>
@@ -109,4 +131,32 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 .ct{margin-top:32px}.ct-hero{height:auto;min-height:160px;align-items:center;flex-wrap:nowrap}.ct-hero>div:first-child{min-width:0}.ct-orbit{flex:none}.ct-settings legend{float:none;width:100%;padding:0}.ct-settings label{display:flex;flex-direction:column;align-items:stretch;gap:4px}.ct-settings input,.ct-settings select{margin:0;max-width:100%;min-width:0}.ct-date{white-space:nowrap;line-height:1.4;align-items:flex-start}.ct-timeline li{align-items:start;grid-template-columns:76px minmax(0,1fr)}.ct-check{justify-content:flex-start;line-height:1.5}.ct-check input{margin:0;flex:none}.ct-completion{display:grid;text-align:right;line-height:1.3}.ct-search-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}.ct-search-summary>div{padding:10px;background:var(--paper);border-radius:9px;display:grid;gap:3px;min-width:0}.ct-search-summary strong{font-size:23px}.ct-search-summary small{overflow-wrap:anywhere}.ct-service{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}.ct-service small{grid-column:1/-1;overflow-wrap:anywhere}.ct-priority-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}.ct-priority-row span:last-child{white-space:nowrap}@media(max-width:480px){.ct-hero{min-height:0;padding:20px}.ct-orbit{font-size:36px}.ct-timeline li{grid-template-columns:60px minmax(0,1fr);gap:7px}.ct-date{font-size:12px}.ct-search-summary{gap:4px}.ct-search-summary>div{padding:7px}.ct-search-summary strong{font-size:19px}}
 .ct-reward{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;margin-bottom:16px;border:1px solid var(--line);border-radius:10px;background:var(--paper);font-size:13px}.ct-reward p{width:100%;margin:0;color:var(--muted)}.ct-reward b{color:#5279a6}.ct-orbit{width:clamp(72px,11vw,130px)}
 .ct-orbit :deep(.pet-face){width:100%}
+
+.ct .ct-stack{display:grid;gap:16px;min-width:0}
+.ct-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px 18px;align-items:end;margin-top:10px}
+.ct-cities{grid-column:1/-1;min-width:0}.ct-cities legend{float:none;width:100%;padding:0;margin:0 0 6px;font-size:13px;font-weight:650}.ct-cities .ct-chips{margin:0}
+.ct-buttons{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.ct-rail{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;align-items:start;margin-top:10px}
+.ct-nav{align-self:center;width:34px;height:34px;padding:0;border-radius:50%;border:2px solid var(--line,#d5ded5);background:var(--surface,#fff);color:var(--ink,#243630);font-size:20px;line-height:1;cursor:pointer}
+.ct-nav:hover{border-color:var(--pc-accent,#2f6b52)}
+.ct-track{display:flex;margin:0;padding:6px 2px 14px;list-style:none;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;min-width:0}
+.ct-track:focus-visible{outline:2px solid var(--pc-accent,#2f6b52);outline-offset:2px}
+.ct-track>li{position:relative;flex:0 0 244px;display:flex;flex-direction:column;align-items:stretch;scroll-snap-align:start;padding-right:14px;box-sizing:border-box}
+.ct-track>li::before{content:"";position:absolute;left:0;right:0;top:56px;height:3px;background:var(--line,#d5ded5)}
+.ct-track>li.is-done::before{background:var(--pc-accent,#2f6b52)}
+.ct-when{height:44px;display:flex;flex-direction:column;justify-content:flex-end;line-height:1.25}
+.ct-when b{font-size:18px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}.ct-when small{color:var(--muted,#66766a);font-size:12px}
+.ct-dot{position:relative;z-index:1;display:grid;place-items:center;width:22px;height:22px;margin:3px 0 12px;box-sizing:border-box;border-radius:50%;border:3px solid var(--pc-accent,#2f6b52);background:var(--surface,#fff);color:var(--pc-on,#fff);font-size:12px;font-weight:700}
+.ct-track>li.is-done .ct-dot{background:var(--pc-accent,#2f6b52)}
+.ct-track>li.is-candidate .ct-dot{border-style:dashed;border-color:#b4691f}
+.ct-track>li.is-today .ct-dot{width:26px;height:26px;margin:1px 0 10px -2px;background:#b4691f;border-color:#b4691f;box-shadow:0 0 0 4px #b4691f33}
+.ct-track>li.is-today .ct-when b{color:#b4691f}
+.ct-track>li>article{flex:1;margin:0;padding:13px 14px;border:1px solid var(--line,#d5ded5);border-radius:13px;background:var(--paper,#f5f5ef);min-width:0;overflow-wrap:anywhere}
+.ct-track>li.is-done>article{opacity:.72}
+.ct-track>li.is-candidate>article{border-style:dashed}
+.ct-track>li>article h3{margin:6px 0 4px}.ct-track>li>article p{margin:0 0 8px;font-size:13px;line-height:1.6}
+.ct-track>li>article blockquote{margin:6px 0;padding-left:9px;border-left:3px solid var(--line,#d5ded5);font-size:12px;color:var(--muted,#66766a)}
+.ct-today-note{margin:0;font-size:12px;line-height:1.6;color:var(--muted,#66766a)}
+.ct-tags{display:flex;gap:6px;flex-wrap:wrap}.ct-tags span{font-size:11px;padding:1px 7px;border:1px solid var(--line,#d5ded5);border-radius:99px;color:var(--muted,#66766a)}
+@media(max-width:640px){.ct-nav{display:none}.ct-rail{grid-template-columns:minmax(0,1fr)}.ct-track>li{flex-basis:78vw}.ct-form{grid-template-columns:minmax(0,1fr)}}
 </style>
