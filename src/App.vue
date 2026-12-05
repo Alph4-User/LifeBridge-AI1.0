@@ -1,6 +1,7 @@
 <script setup>
 import {ref,computed,onMounted,onBeforeUnmount,nextTick} from 'vue'
 import JourneyIntro from './components/JourneyIntro.vue'
+import {showGuide} from './lib/companion.js'
 import {api} from './api.js'
 import profileCities from '../lib/profile-cities.json'
 import {useBayTheme} from './lib/bay-theme.js'
@@ -50,6 +51,7 @@ function enter(data,animate=false){
   if(account.value && debugMode.value){go('sources');return}
   if(account.value && (pendingPage.value==='discover'||page.value==='discover')){pendingPage.value='';go('discover');return}
   if(account.value) profile.value?finish(animate):start()
+  if(account.value)showGuide({type:'welcome',hour:new Date().getHours(),returning:!!data.profile},{delay:1600})
 }
 onMounted(async()=>{
   if(demo){busy.value=false;return}
@@ -126,6 +128,12 @@ function acceptDecision(result){decision.value=result;if(result?.rows?.length===
 const openDecisionFromPet=()=>go('decision');
 onMounted(()=>window.addEventListener('lifebridge-open-decision',openDecisionFromPet));
 onBeforeUnmount(()=>window.removeEventListener('lifebridge-open-decision',openDecisionFromPet));
+// After a long quiet stretch of reading, the companion suggests a short break (at most twice per visit).
+let idleTimer=0
+const IDLE_EVENTS=['pointerdown','keydown','scroll']
+function armIdle(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(account.value&&!document.hidden)showGuide({type:'idle'});armIdle()},180000)}
+onMounted(()=>{IDLE_EVENTS.forEach(e=>window.addEventListener(e,armIdle,{passive:true}));armIdle()})
+onBeforeUnmount(()=>{clearTimeout(idleTimer);IDLE_EVENTS.forEach(e=>window.removeEventListener(e,armIdle))})
 const visitedDecision=ref(false);const page=ref(location.hash==='#discover'?'discover':'home'),revision=ref(0),decision=ref(null),evidence=ref({items:[],mode:'未导入'})
 const question=ref(''),reply=ref(''),topic=ref('留港还是回深圳？');function openQuestion(){go('chat')}
 const pendingPage=ref(''),accountMenu=ref(null)
@@ -153,6 +161,7 @@ function go(p){
   }
   if(p==='decision')visitedDecision.value=true
   page.value=p;window.scrollTo({top:0,behavior:'instant'})
+  if(account.value&&['decision','career','chat','discover'].includes(p))showGuide({type:'page',page:p},{delay:1400})
 }
 const steps=[{id:'me',n:'1',t:'我的情况'},{id:'results',n:'2',t:'比较三种生活'},{id:'year-sim',n:'3',t:'一年模拟'},{id:'insight',n:'4',t:'个人洞察'},{id:'next',n:'5',t:'行动与问 AI'}]
 const activeStep=ref('me')

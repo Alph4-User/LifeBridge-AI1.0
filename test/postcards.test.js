@@ -41,3 +41,16 @@ test('鸡汤：每次鼓励都带一句温暖的话，同一个数字同一句�
   }
   assert.equal(typeof dayQuote(new Date('2026-12-06')), 'string');
 });
+
+test('companion guide lines greet, tip and suggest rest, and are marked as mutable guides', async () => {
+  const assert = (await import('node:assert/strict')).default
+  const {cheerFor} = await import('../src/lib/companion.js')
+  const morning = cheerFor({type:'welcome', hour:8, returning:false})
+  assert.equal(morning.guide, true); assert.match(morning.title, /早上好/)
+  assert.match(cheerFor({type:'welcome', hour:23, returning:true}).title, /晚上好/)
+  assert.match(cheerFor({type:'welcome', hour:2}).title, /这么晚/)
+  for (const page of ['decision','career','chat','discover']) assert.ok(cheerFor({type:'page', page}).message.length > 8)
+  assert.equal(cheerFor({type:'page', page:'nowhere'}), null)
+  assert.equal(cheerFor({type:'idle'}).guide, true)
+  assert.equal(cheerFor({type:'task', done:true, doneCount:1, total:3}).guide, undefined) // real cheers are never mutable
+})

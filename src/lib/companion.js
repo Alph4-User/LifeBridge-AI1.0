@@ -66,11 +66,29 @@ export function cheerFor(event) {
     ? withQuote({ title: '烦恼清空啦', message: '该放下的先放下，剩下的我们一件件来。' }, 13)
     : withQuote({ title: '呼吸得真好', message: '你刚刚给自己留了几分钟，这很重要。' }, 17);
   if (event.type === 'plan') return withQuote({ title: '计划排好了', message: '一项一项来，我陪着你。' }, 2);
+  // Companionship: short lines that greet, point at the next useful thing, and notice when it is time to rest.
+  if (event.type === 'welcome') {
+    const h = Number.isFinite(event.hour) ? event.hour : 12;
+    const hello = h < 5 ? '这么晚还在忙' : h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+    const first = event.returning === false;
+    return { guide: true, title: hello + '，我是桥桥', message: first ? '今天我陪你一起看看去哪座城市、怎么走。先从“我的情况”开始吧。' : '欢迎回来。今天想先看哪一块？有不确定的地方，随时叫我。', quote: quoteFor(h + 5) };
+  }
+  if (event.type === 'page') {
+    const lines = {
+      decision: ['决策助手', '先看“我的情况”，数字和实际不一样，就在下面直接改，结果会跟着变。'],
+      career: ['职业规划', '一步一步来。做完一项就勾上，我给你记着。'],
+      chat: ['问 AI', '想问什么都可以，职业、政策、城市，都能聊。'],
+      discover: ['发现', '焦虑的时候，来这里看看大家怎么说，或者去乔乔解压角呼吸几下。']
+    };
+    const l = lines[event.page];
+    return l ? { guide: true, title: l[0], message: l[1] } : null;
+  }
+  if (event.type === 'idle') return { guide: true, title: '休息一下吧', message: '看了这么久，喝口水、看看远处。需要的话，去乔乔解压角呼吸几下。', quote: quoteFor(23) };
   return null;
 }
 
 // How long the bubble stays: finishing a timeline step is the moment worth lingering on.
-const STAY = { task: 16000, plan: 10000, post: 10000, answer: 10000, relax: 12000 };
+const STAY = { task: 16000, plan: 10000, post: 10000, answer: 10000, relax: 12000, welcome: 11000, page: 8000, idle: 12000 };
 
 const CSS = `
 .lb-cheer{position:fixed;left:16px;bottom:16px;z-index:2147483647;display:flex;gap:10px;align-items:flex-end;max-width:min(360px,calc(100vw - 32px));
@@ -103,6 +121,23 @@ function ensureStyle() {
   tag.textContent = CSS;
   document.head.appendChild(tag);
 }
+
+// Companion lines (welcome / page tips / rest reminders) are polite: each shows once per visit, and a person can
+// switch them off with "别再提醒". Cheers for things they did (finishing a step, posting) are never muted.
+const QUIET_KEY = 'lifebridge.companion.quiet';
+function isQuiet() { try { return localStorage.getItem(QUIET_KEY) === '1'; } catch { return false; } }
+function setQuiet(v) { try { v ? localStorage.setItem(QUIET_KEY, '1') : localStorage.removeItem(QUIET_KEY); } catch {} }
+const spoken = new Set();
+export function showGuide(event, opts = {}) {
+  if (typeof document === 'undefined' || isQuiet()) return null;
+  const key = event.type === 'page' ? 'page:' + event.page : event.type;
+  if (event.type === 'idle' ? [...spoken].filter(k => k.startsWith('idle')).length >= 2 : spoken.has(key)) return null;
+  const words = cheerFor(event);
+  if (!words) return null;
+  spoken.add(event.type === 'idle' ? 'idle' + spoken.size : key);
+  return showCheer(event, opts);
+}
+export const companionQuiet = { isQuiet, setQuiet };
 
 export function hideCheer() {
   clearTimeout(timer);
@@ -147,7 +182,15 @@ export function showCheer(event, { delay = 450, duration } = {}) {
     const resume = () => { bar.style.animationPlayState = ''; arm(4000); };
     bubble.addEventListener('mouseenter', pause); bubble.addEventListener('mouseleave', resume);
     bubble.addEventListener('focusin', pause); bubble.addEventListener('focusout', resume);
-    bubble.append(title, text, quote, more, close, bar);
+    bubble.append(title, text);
+    if (words.quote) bubble.append(quote, more);
+    if (words.guide) {
+      const mute = document.createElement('button');
+      mute.type = 'button'; mute.className = 'lb-cheer-more'; mute.textContent = '别再提醒';
+      mute.addEventListener('click', () => { setQuiet(true); hideCheer(); });
+      bubble.append(mute);
+    }
+    bubble.append(close, bar);
     box.append(face, bubble);
     document.body.appendChild(box);
     arm(stay);

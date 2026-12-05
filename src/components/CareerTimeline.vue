@@ -1,6 +1,7 @@
 <script setup>
 import {bay as bayCities} from '../../lib/profile-cities.json'
 import PetFace from './PetFace.vue'
+import EventIcon from './EventIcon.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {showCheer,dayQuote,quoteFor} from '../lib/companion.js'
@@ -40,6 +41,16 @@ const scrollTrack=dir=>track.value?.scrollBy({left:dir*Math.max(240,track.value.
 watch(()=>[plan.value?.generatedAt,cityFilter.value],async()=>{await nextTick();const el=track.value?.querySelector('[data-today]');if(el)track.value.scrollTo({left:Math.max(0,el.offsetLeft-12)})})
 const cheered=new Set()
 const evidence=computed(()=>(plan.value?.evidence||[]).filter(matching))
+const CAT_ICON={'企业官网':'shield','社区经验':'write','网页资料':'spark'}
+const evTab=ref('全部'),evMore=ref(false)
+const evScore=e=>(e.matchLevel!=='reference'?4:0)+(e.kind==='employer'?2:0)+(e.deadlineCandidate?2:0)+(e.date?1:0)+(e.keywords?.length?1:0)
+const evSorted=computed(()=>evidence.value.slice().sort((a,b)=>evScore(b)-evScore(a)))
+const evBest=computed(()=>evSorted.value.slice(0,3))
+const evTabs=computed(()=>{const by={};for(const e of evSorted.value.slice(3))by[e.category]=(by[e.category]||0)+1;return [['全部',evSorted.value.length-Math.min(3,evSorted.value.length)],...Object.entries(by)]})
+const evRest=computed(()=>evSorted.value.slice(3).filter(e=>evTab.value==='全部'||e.category===evTab.value))
+const evShown=computed(()=>evMore.value?evRest.value:evRest.value.slice(0,6))
+const evDate=d=>d?d.slice(5).replace('-','/'):''
+watch(()=>plan.value?.generatedAt,()=>{evTab.value='全部';evMore.value=false})
 const priority=computed(()=>(plan.value?.tasks||[]).filter(t=>plan.value.priorityIds.includes(t.id)&&!progress.value[t.id]))
 const successful=computed(()=>plan.value?.providers.filter(p=>p.provider!=='zhida'&&['ok','empty'].includes(p.status)).length||0)
 const failed=computed(()=>plan.value?.providers.filter(p=>p.status==='failed'||p.retryFailed).length||0)
@@ -121,8 +132,22 @@ const fmt=date=>date.slice(5).replace('-',' / ')
       <button type="button" class="ct-nav" aria-label="往后翻" @click="scrollTrack(1)">›</button>
      </div>
     </div>
-    <div v-if="plan.mode==='live'" class="ct-card"><h2>招聘资料与经验</h2><p class="ct-muted">这次搜到的招聘资料，已按关键词整理好。</p><p v-if="!evidence.length" class="ct-muted">没找到合适的资料，可以改改目标或者等会儿再试。准备计划照样能用。</p>
-     <article v-for="e in evidence" :key="e.id" class="ct-evidence"><small>{{e.matchLevel==='reference'?'检索方向：':''}}{{e.city}} · {{e.category}}</small><h3>{{e.title}}</h3><p v-if="e.matchNote" class="ct-muted">{{e.matchNote}}</p><p v-if="e.date">{{e.date}} · {{e.dateStatus}}</p><div v-if="e.keywords?.length" class="ct-kw"><span v-for="k in e.keywords" :key="k">{{k}}</span></div><details v-if="e.quote"><summary>查看原文摘录</summary><blockquote>{{e.quote}}</blockquote></details><a :href="e.url" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></article>
+    <div v-if="plan.mode==='live'" class="ct-card ct-ev">
+     <div class="ct-ev-head"><div><h2>招聘资料与经验</h2><p class="ct-muted">搜到 {{evidence.length}} 条，先挑了最值得看的放在前面。</p></div><ul class="ct-ev-stats" aria-label="资料概况"><li><b>{{matched}}</b><small>条和你的条件吻合</small></li><li><b>{{evidence.filter(e=>e.kind==='employer').length}}</b><small>条来自企业官网</small></li><li><b>{{evidence.filter(e=>e.date).length}}</b><small>条带日期</small></li></ul></div>
+     <p v-if="!evidence.length" class="ct-muted">没找到合适的资料，可以改改目标或者等会儿再试。准备计划照样能用。</p>
+     <template v-if="evBest.length">
+      <h3 class="ct-ev-sub"><span class="ct-star" aria-hidden="true">★</span>最值得先看</h3>
+      <div class="ct-ev-best">
+       <article v-for="(e,i) in evBest" :key="e.id" class="ct-evc best" :class="'cat-'+(CAT_ICON[e.category]||'spark')"><span class="ct-rank" aria-hidden="true">{{i+1}}</span><div class="ct-evc-top"><EventIcon :name="CAT_ICON[e.category]||'spark'" :size="30"/><div><b>{{e.category}}</b><small>{{e.matchLevel==='reference'?'检索方向 · ':''}}{{e.city}}</small></div></div><h4>{{e.title}}</h4><span v-if="e.date" class="ct-date-pill">{{evDate(e.date)}} · {{e.dateStatus}}</span><div v-if="e.keywords?.length" class="ct-kw"><span v-for="k in e.keywords.slice(0,5)" :key="k">{{k}}</span></div><details v-if="e.quote"><summary>摘录</summary><blockquote>{{e.quote}}</blockquote></details><a :href="e.url" target="_blank" rel="noopener noreferrer">看原文 ↗</a></article>
+      </div>
+     </template>
+     <template v-if="evSorted.length>3">
+      <div class="ct-ev-tabs" role="tablist" aria-label="按来源筛选"><button v-for="[name,n] in evTabs" :key="name" type="button" role="tab" :aria-selected="evTab===name" @click="evTab=name;evMore=false">{{name}}<small>{{n}}</small></button></div>
+      <div class="ct-ev-grid">
+       <article v-for="e in evShown" :key="e.id" class="ct-evc" :class="'cat-'+(CAT_ICON[e.category]||'spark')"><div class="ct-evc-top"><EventIcon :name="CAT_ICON[e.category]||'spark'" :size="24"/><small>{{e.category}} · {{e.city}}</small></div><h4>{{e.title}}</h4><span v-if="e.date" class="ct-date-pill">{{evDate(e.date)}}</span><div v-if="e.keywords?.length" class="ct-kw"><span v-for="k in e.keywords.slice(0,3)" :key="k">{{k}}</span></div><a :href="e.url" target="_blank" rel="noopener noreferrer">看原文 ↗</a></article>
+      </div>
+      <button v-if="evRest.length>6" type="button" class="secondary ct-ev-more" @click="evMore=!evMore">{{evMore?'收起':'再看 '+(evRest.length-6)+' 条'}}</button>
+     </template>
     </div>
     <div class="ct-card ct-next"><h2>还有想问的？</h2><p>求职时碰到具体问题，可以直接问职业顾问。</p><button class="secondary" @click="$emit('ask','我计划在'+plan.settings.cities.join('或')+'寻找'+plan.settings.industry+'的'+plan.settings.jobType+'机会，请结合我的背景建议下一步准备。')">继续问 AI ↗</button></div>
    </template>
@@ -165,4 +190,23 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 @media(max-width:640px){.ct-nav{display:none}.ct-rail{grid-template-columns:minmax(0,1fr)}.ct-track>li{flex-basis:78vw}.ct-form{grid-template-columns:minmax(0,1fr)}}
 .ct-warm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid #c99f54}.ct-warm p{flex:1;min-width:200px;margin:0;font-size:15px;line-height:1.7}.ct-warm-mark{font-size:22px;color:#c99f54}
 .ct-kw{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ct-kw span{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(36,92,77,.1);color:#245c4d;font-weight:600}
+
+.ct-ev-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}.ct-ev-head h2{margin:0 0 4px}
+.ct-ev-stats{list-style:none;display:flex;gap:10px;margin:0;padding:0}.ct-ev-stats li{display:grid;justify-items:center;padding:8px 14px;border:2px solid var(--line,#d8dfd8);border-radius:14px;background:var(--surface,#fff);min-width:92px}.ct-ev-stats b{font-size:24px;line-height:1.1;color:#2f7d55}.ct-ev-stats small{font-size:12px;color:var(--muted)}
+.ct-ev-sub{display:flex;align-items:center;gap:8px;margin:18px 0 10px;font-size:17px}.ct-star{color:#d1a23a;font-size:20px}
+.ct-ev-best{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.ct-evc{position:relative;display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:2px solid var(--line,#d8dfd8);border-radius:18px;background:var(--surface,#fff);box-shadow:0 3px 0 rgba(37,72,58,.1);transition:transform .15s,box-shadow .15s;overflow:hidden}.ct-evc::before{content:"";position:absolute;inset:0 0 auto 0;height:5px;background:var(--cat,#8fb59f)}
+.ct-evc:hover{transform:translateY(-3px) rotate(-.4deg);box-shadow:0 9px 16px rgba(37,72,58,.15)}
+.cat-shield{--cat:#438568}.cat-write{--cat:#4a8ab8}.cat-spark{--cat:#c99f54}
+.ct-evc.best{background:linear-gradient(180deg,#fffdf4,var(--surface,#fff));border-color:var(--cat)}
+.ct-rank{position:absolute;right:12px;top:12px;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;background:var(--cat);color:#fff;font-weight:800;font-size:14px}
+.ct-evc-top{display:flex;align-items:center;gap:10px}.ct-evc-top b{display:block;font-size:14px}.ct-evc-top small{font-size:12px;color:var(--muted)}
+.ct-evc h4{margin:0;font-size:15px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.ct-evc.best h4{font-size:16px;-webkit-line-clamp:3}
+.ct-date-pill{align-self:flex-start;padding:3px 12px;border-radius:99px;background:#fdecc8;color:#8a5a12;font-weight:700;font-size:13px}
+.ct-evc .ct-kw{margin:0}.ct-evc a{margin-top:auto;align-self:flex-start;font-weight:700;font-size:14px;color:var(--cat);text-decoration:none}.ct-evc a:hover{text-decoration:underline}
+.ct-evc details summary{cursor:pointer;font-size:13px;color:var(--muted)}.ct-evc blockquote{margin:6px 0 0;font-size:13px;line-height:1.6}
+.ct-ev-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 12px}.ct-ev-tabs button{display:inline-flex;gap:6px;align-items:center;padding:6px 14px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);cursor:pointer;font-size:14px}.ct-ev-tabs button[aria-selected=true]{background:#2f7d55;border-color:#2f7d55;color:#fff}.ct-ev-tabs small{opacity:.75}
+.ct-ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.ct-ev-more{margin:14px auto 0;display:block}
+@media(prefers-reduced-motion:reduce){.ct-evc{transition:none}.ct-evc:hover{transform:none}}
 </style>
