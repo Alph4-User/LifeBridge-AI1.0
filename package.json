@@ -7,7 +7,8 @@
     "test": "node --test",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "check:api": "node scripts/check-apis.js"
+    "check:api": "node scripts/check-apis.js",
+    "check:mail": "node scripts/check-mail.js"
   },
   "engines": {
     "node": ">=22.13.0"
