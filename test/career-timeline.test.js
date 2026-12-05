@@ -84,3 +84,21 @@ test('keywordsOf pulls role, process, timing and skills out of a post', () => {
   assert.ok(k.length<=8);
   assert.deepEqual(keywordsOf(''),[]);
 });
+
+test('job subtypes and recruiting season narrow the plan', () => {
+  const a = require('node:assert/strict');
+  const {normalize, preparation, TYPES, SEASONS} = require('../lib/career-timeline');
+  const base = {cities:['香港'], industry:'金融', graduation:'', target:'', mode:'offline'};
+  for (const t of ['暑期实习','日常实习','兼职']) a.ok(TYPES.includes(t));
+  a.equal(normalize({...base, jobType:'暑期实习'}, {}, '2026-12-05').season, '全年');
+  a.throws(() => normalize({...base, jobType:'校园招聘', season:'冬招'}, {}, '2026-12-05'));
+  const keys = s => preparation(normalize({...base, jobType:'校园招聘', season:s}, {}, '2026-12-05')).map(t => t.id);
+  const autumn = keys('秋招'), spring = keys('春招');
+  a.ok(autumn.some(id => id.includes(':autumn')) && !autumn.some(id => id.includes(':spring')));
+  a.ok(spring.some(id => id.includes(':spring')) && !spring.some(id => id.includes(':autumn')));
+  const summer = preparation(normalize({...base, jobType:'暑期实习'}, {}, '2026-12-05')).map(t => t.id);
+  a.ok(summer.some(id => id.includes(':summer')));
+  const rolling = preparation(normalize({...base, jobType:'兼职'}, {}, '2026-12-05')).map(t => t.id);
+  a.ok(rolling.some(id => id.includes(':rolling')));
+  a.ok(SEASONS.includes('提前批'));
+});

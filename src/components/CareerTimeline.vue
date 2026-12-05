@@ -12,16 +12,17 @@ const cities=['香港','深圳','广州','珠海','澳门','东莞','佛山','�
 const baseIndustries=[...careerList.filter(c=>!c.profileOnly).map(c=>c.name),'其他/未确定']
 const restoredIndustry=ref('')
 const industries=computed(()=>restoredIndustry.value&&!baseIndustries.includes(restoredIndustry.value)?[...baseIndustries,restoredIndustry.value]:baseIndustries)
-const jobTypes=['校园招聘','实习','社会招聘']
+const jobTypes=['校园招聘','暑期实习','日常实习','兼职','社会招聘'],seasons=['全年','秋招','春招','暑期','提前批']
+const JOB_HINT={校园招聘:'应届生的统一批次，分秋招、春招',暑期实习:'一般在暑假做，常在春季前后投递',日常实习:'学期中每周几天，滚动招聘',兼职:'part-time / 学生工，时间灵活',社会招聘:'有工作经验的岗位，全年都有'}
 const career=String(props.profile?.targetCareer||props.profile?.career||'')
 const defaultIndustry=baseIndustries.includes(career)?career:careerList.find(c=>!c.profileOnly&&career&&c.terms.some(t=>t.length>1&&career.toLowerCase().includes(t.toLowerCase())))?.name||'其他/未确定'
 const firstCity=cities.includes(props.profile?.work)?props.profile.work:cities.includes(props.profile?.home)?props.profile.home:'香港'
-const selected=ref([firstCity,firstCity==='香港'?'深圳':'香港']),industry=ref(defaultIndustry),jobType=ref(props.profile?.stage==='港校应届毕业生'?'校园招聘':'社会招聘'),graduation=ref(''),target=ref('')
+const selected=ref([firstCity,firstCity==='香港'?'深圳':'香港']),industry=ref(defaultIndustry),jobType=ref(props.profile?.stage==='港校应届毕业生'?'校园招聘':'社会招聘'),season=ref('全年'),graduation=ref(''),target=ref('')
 const plan=ref(null),progress=ref({}),loading=ref(true),busy=ref(false),saving=ref(false),error=ref(''),cityFilter=ref('全部')
 const wallet=ref(null),rewardNotice=ref('')
 let controller=null,sequence=0
 async function loadWallet(){try{wallet.value=await request('/api/pet/wallet')}catch{wallet.value=null}}
-const inputs=()=>({cities:[...selected.value],industry:industry.value,jobType:jobType.value,graduation:graduation.value,target:target.value.trim()})
+const inputs=()=>({cities:[...selected.value],industry:industry.value,jobType:jobType.value,season:['校园招聘','暑期实习'].includes(jobType.value)?season.value:'全年',graduation:graduation.value,target:target.value.trim()})
 const dirty=computed(()=>!!plan.value&&JSON.stringify(inputs())!==JSON.stringify(Object.fromEntries(Object.keys(inputs()).map(k=>[k,plan.value.settings[k]]))))
 const doneCount=computed(()=>plan.value?.tasks.filter(t=>progress.value[t.id]).length||0)
 const percent=computed(()=>plan.value?.tasks.length?Math.round(doneCount.value/plan.value.tasks.length*100):0)
@@ -50,7 +51,7 @@ async function request(path,body,signal){
  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
  const d=await r.json();if(!r.ok)throw Error(d.error||'服务暂时不可用');return d
 }
-function apply(data,restore=false){plan.value=data.plan;progress.value=data.progress||{};cityFilter.value='全部';if(restore&&data.plan){const s=data.plan.settings;selected.value=[...s.cities];restoredIndustry.value=s.industry;industry.value=s.industry;jobType.value=s.jobType;graduation.value=s.graduation;target.value=s.target}}
+function apply(data,restore=false){plan.value=data.plan;progress.value=data.progress||{};cityFilter.value='全部';if(restore&&data.plan){const s=data.plan.settings;selected.value=[...s.cities];restoredIndustry.value=s.industry;industry.value=s.industry;jobType.value=jobTypes.includes(s.jobType)?s.jobType:'日常实习';season.value=s.season||'全年';graduation.value=s.graduation;target.value=s.target}}
 onMounted(async()=>{loadWallet();const ctrl=new AbortController();controller=ctrl;try{apply(await request('/api/career/timeline',undefined,ctrl.signal),true)}catch(e){if(!ctrl.signal.aborted)error.value=e.message}finally{if(!ctrl.signal.aborted)loading.value=false;controller=null}})
 async function generate(mode){if(loading.value||busy.value||saving.value)return;error.value='';busy.value=true;const id=++sequence,ctrl=new AbortController();controller=ctrl;
  try{const data=await request('/api/career/timeline',{...inputs(),mode},ctrl.signal);if(id===sequence){apply(data);showCheer({type:'plan'})}}
@@ -74,7 +75,8 @@ const fmt=date=>date.slice(5).replace('-',' / ')
     <div class="ct-form">
      <div class="ct-cities"><legend>就业城市（最多两个）</legend><div class="ct-chips"><button v-for="c in cities" :key="c" type="button" :aria-pressed="selected.includes(c)" @click="toggleCity(c)">{{c}}</button></div></div>
      <label>目标职业 / 行业<select v-model="industry"><option v-for="i in industries" :key="i">{{i}}</option></select></label>
-     <label>招聘类型<select v-model="jobType"><option v-for="j in jobTypes" :key="j">{{j}}</option></select></label>
+     <div class="ct-cities"><legend>招聘类型</legend><div class="ct-chips"><button v-for="j in jobTypes" :key="j" type="button" :aria-pressed="jobType===j" @click="jobType=j">{{j}}</button></div><small class="ct-muted">{{JOB_HINT[jobType]}}</small></div>
+     <div v-if="['校园招聘','暑期实习'].includes(jobType)" class="ct-cities"><legend>招聘季（缩小范围）</legend><div class="ct-chips"><button v-for="x in seasons" :key="x" type="button" :aria-pressed="season===x" @click="season=x">{{x}}</button></div></div>
      <label>毕业日期（可选）<input v-model="graduation" type="date"></label>
      <label>关注岗位 / 企业（可选）<input v-model="target" maxlength="50" placeholder="例如：产品经理、腾讯"></label>
     </div>
@@ -93,7 +95,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
     <div class="ct-card ct-progress"><div class="ct-reward"><span>成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 {{wallet?.today?.career?.used??"—"}} / 4</span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
      <div class="ct-between"><div><small>准备任务进度 · 已保存到账户</small><h2>{{doneCount}} / {{plan.tasks.length}} 项完成</h2></div><div class="ct-completion"><strong>{{percent}}%</strong><small>个人任务完成率</small></div></div>
      <div class="ct-bar" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100"><div :style="{width:percent+'%'}"></div></div>
-     <p class="ct-muted">{{plan.settings.cities.join(' / ')}} · {{plan.settings.industry}} · {{plan.settings.jobType}} · 生成于 {{plan.settings.today}}</p>
+     <p class="ct-muted">{{plan.settings.cities.join(' / ')}} · {{plan.settings.industry}} · {{plan.settings.jobType}}<template v-if="plan.settings.season&&plan.settings.season!=='全年'"> · {{plan.settings.season}}</template> · 生成于 {{plan.settings.today}}</p>
      <p class="ct-muted">{{plan.notice}}</p>
      <div v-if="plan.mode==='live'" class="ct-search-summary" role="status"><div><strong>{{retrieved}}</strong><small>搜到的条数（含重复）</small></div><div><strong>{{matched}}</strong><small>匹配资料</small></div><div><strong>{{references}}</strong><small>待核对参考</small></div></div><p v-if="plan.mode==='live'" class="ct-muted">{{successful}} 组搜索已响应<span v-if="failed"> · 部分服务失败</span>。{{!successful?'搜索没成功，点开看看原因。':!retrieved?'搜索成功了，但没有结果。':!matched?'找到一些资料，但没有完全对得上的，可以看看参考。':'找到了相关资料，招聘日期还是要自己核对。'}}</p>
      <details v-if="plan.providers.length"><summary>查看检索结果状态</summary><div v-for="(p,i) in plan.providers" :key="i" class="ct-service"><span>{{p.city||''}} {{providerNames[p.provider]}}</span><span>{{p.status==='ok'?'已响应':p.status==='empty'?'无结果':p.status==='skipped'?'未调用':'失败'}}{{p.retrieved!==undefined?' · '+p.retrieved+' 条':''}}</span><small v-if="p.matched!==undefined">匹配 {{p.matched}} · 待核对 {{p.references||0}}</small><small v-if="p.error">{{p.error}}</small><small v-for="(a,j) in p.attempts||[]" :key="j">{{a.query}} — {{a.error||((a.retrieved||0)+' 条')}}</small></div></details>
