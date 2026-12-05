@@ -34,7 +34,7 @@ onMounted(()=>load());onBeforeUnmount(()=>{seq++;request?.abort()})
 watch(()=>props.personalProfile,()=>load(),{deep:true})
 </script>
 <template>
-<section class="panel di" aria-labelledby="di-title">
+<section id="insight" class="panel di" aria-labelledby="di-title">
  <div class="di-header"><div><span class="di-kicker">DECISION INTELLIGENCE / 决策情报</span><h2 id="di-title">这件事，对我有什么影响？</h2><p>把政策、知乎上的经验和你自己的情况放在一起看。先看结论，有疑问再翻原文。</p></div><span class="di-emblem" aria-hidden="true">↗</span></div>
  <div class="di-profile"><span v-if="profile.stage">{{profile.stage}}</span><span>{{profile.targetCareer||profile.career||'职业待补充'}}</span><span>{{profile.work}}工作 · {{profile.home}}居住</span></div>
  <div class="di-topics"><button v-for="(label,key) in topics" :key="key" type="button" class="secondary" :aria-pressed="topic===key" @click="selectTopic(key)">{{label}}</button></div>

@@ -67,3 +67,13 @@ html, body { overflow-x: clip }
 @media(max-width:520px){.me-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.me-tiles li.wide{grid-column:span 2}}
 html[data-bay-theme=dusk] .me-tiles li{background:var(--pc-paper,#1f2b27);border-color:var(--pc-line,#3b5a4c)}
 html[data-bay-theme=dusk] .me-tiles strong{color:var(--pc-ink,#e6f0e8)}
+/* 决策页分步导航 */
+.step-nav{position:sticky;top:76px;z-index:15;display:flex;gap:8px;overflow-x:auto;padding:8px 2px;margin:0 0 14px;background:var(--paper,#f4f5ef);scrollbar-width:none}
+.step-nav::-webkit-scrollbar{display:none}
+.step-nav button{flex:none;display:flex;align-items:center;gap:7px;padding:7px 14px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.step-nav button b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--pc-accent,#2f6b52);color:#fff;font-size:11px}
+.step-nav button.on,.step-nav button:hover{border-color:var(--pc-accent,#2f6b52)}
+.step-nav button.on{background:rgba(47,107,82,.12)}
+#me,#insight,#next{scroll-margin-top:130px}
+@media(max-width:760px){.step-nav{top:64px}}
+html[data-bay-theme=dusk] .step-nav{background:var(--pc-bg,#16212a)}

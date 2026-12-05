@@ -136,11 +136,16 @@ const orderedRows=computed(()=>current.value
   :rows.value);
 const detailId=ref(null);
 const detailResult=computed(()=>rows.value.find(row=>row.id===detailId.value));
+// The year simulation is always on the page: it starts on the user's current path (or the best match) and the tabs switch it.
+watch([rows,dirty],()=>{
+  if(dirty.value||!rows.value.length)return
+  if(!rows.value.some(r=>r.id===detailId.value))detailId.value=(rows.value.find(r=>r.id===currentId)||leaders.value[0]||rows.value[0]).id
+},{immediate:true});
 async function openCashFlow(id){
   if(dirty.value||busy.value)return;
   detailId.value=id;
   await nextTick();
-  document.getElementById('cash-flow-title')?.focus();
+  document.getElementById('year-sim')?.scrollIntoView({behavior:'smooth',block:'start'});
 }
 async function closeCashFlow(){
   const id=detailId.value;
@@ -312,7 +317,7 @@ onBeforeUnmount(()=>{disposed=true;requestId++;clearTimeout(timer)});
 function applyDecisionSuggestion(s){if(s?.path!=='cross'||s.field!=='minutes'||!Number.isInteger(s.value)||s.value<0||s.value>1440)return false;paths.find(p=>p.id==='cross').minutes=s.value;return true}
 defineExpose({applyDecisionSuggestion});
 
-</script><template><section id="sim" class="section"><div v-show="!detailId"><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
+</script><template><section id="sim" class="section"><div><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
   <div class="panel-head"><h3>关于你</h3></div>
   <div class="profile-grid">
     <CareerSelect v-model="career" label="当前职业" :disabled="savingProfile"/>
@@ -395,7 +400,7 @@ defineExpose({applyDecisionSuggestion});
     </div>
   </div>
 </section>
-<div v-if="rows.length" class="results" :aria-busy="dirty">
+<div v-if="rows.length" id="results" class="results" :aria-busy="dirty">
   <div class="panel-head"><h3>三种生活的账单</h3><span>{{dirty?'预算还在更新，好了以后就能看未来 12 个月':'金额都换算成人民币'}}</span></div>
   <p v-if="current" class="note" aria-live="polite">以{{current.name}}为现状基准，目前每月结余 ¥{{fmt(current.monthly)}}，通勤 {{current.hours.toFixed(1)}} 小时。</p>
   <p v-else-if="personal" class="note" role="status">你现在的工作地和居住地，不在这三条路线里</p>
@@ -418,12 +423,16 @@ defineExpose({applyDecisionSuggestion});
       <div class="score"><span>综合匹配分</span><b>{{r.score}} / 100</b></div>
       <p>{{reason(r)}}</p>
       <button :id="'cash-flow-button-'+r.id" type="button" class="secondary" :disabled="dirty||busy"
-        @click="openCashFlow(r.id)">看这一年怎么过</button>
+        @click="openCashFlow(r.id)">看这一年 ↓</button>
     </article>
   </div>
 </div>
 <p v-else-if="!error" class="note" role="status">正在算你的预算…</p>
-<p v-if="error" class="error" role="alert">{{error}}</p><div class="note">匹配分只是<b>这三条路之间</b>的相对排名，不是打分：得 100 分只代表在这三条里最合你的权重，不代表这条路“好”。它由你的权重、预算结果和自评算出。</div><details v-if="rows.length" class="budget-details"><summary>我的账本 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :paths="calculatedPaths" :ledger="ledger" :contexts="ledgerContexts"/></details></div>
-<CashFlow v-if="detailId" :key="detailId" :result="detailResult" :context="cashContext(detailId)" 
-  :busy="dirty&&!error" :error="error" @back="closeCashFlow" />
+<section v-if="rows.length" id="year-sim" class="year-sim" aria-label="未来一年模拟">
+  <div class="year-tabs" role="tablist" aria-label="选一条路看这一年"><button v-for="r in orderedRows" :key="r.id" type="button" role="tab" :aria-selected="detailId===r.id" :disabled="dirty||busy" @click="detailId=r.id">{{r.name}}<small v-if="r.id===currentId">现状</small></button></div>
+  <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error"/>
+</section>
+<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>我的账本 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :paths="calculatedPaths" :ledger="ledger" :contexts="ledgerContexts"/></details></div>
+
 </section></template>
+<style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:11px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}</style>

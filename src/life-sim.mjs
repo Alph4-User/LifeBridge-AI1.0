@@ -63,12 +63,12 @@ export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, params = SI
   // What happens in each month of a typical year, for the chart markers and the month panel.
   const typical = months.map((cal, i) => {
     const ev = [];
-    if (ctx.moving && i === 0) ev.push(szRent ? { name: '搬家：押一付三 + 中介费', amount: -rent * (params.moving.sz + 2) } : { name: '搬家：押金两个月 + 中介费', amount: -(rent * params.moving.hk) });
+    if (ctx.moving && i === 0) ev.push(szRent ? { kind: 'move', name: '搬家：押一付三 + 中介费', amount: -rent * (params.moving.sz + 2) } : { kind: 'move', name: '搬家：押金两个月 + 中介费', amount: -(rent * params.moving.hk) });
     if (ctx.moving && szRent && (i === 1 || i === 2)) ev.push({ name: '已预付，不用交租', amount: rent });
-    if (hkTax && cal === 1) ev.push({ name: '香港税单', amount: -hkTax * 12 * params.tax.hkFirstInstalment });
-    if (hkTax && cal === 4) ev.push({ name: '香港税单（第二期）', amount: -hkTax * 12 * (1 - params.tax.hkFirstInstalment) });
-    if (salary && cal === 1) ev.push({ name: hkWork ? '年终花红 / 双粮' : '年终奖', amount: bonusAmount(w.bonusMonths), chance: w.bonusShare, bonus: true });
-    if (salary && cal === raiseMonth) ev.push({ name: '年度调薪', amount: salary * w.raiseMean, chance: w.raiseShare, raise: true });
+    if (hkTax && cal === 1) ev.push({ kind: 'tax', name: '香港税单', amount: -hkTax * 12 * params.tax.hkFirstInstalment });
+    if (hkTax && cal === 4) ev.push({ kind: 'tax', name: '香港税单（第二期）', amount: -hkTax * 12 * (1 - params.tax.hkFirstInstalment) });
+    if (salary && cal === 1) ev.push({ kind: 'bonus', name: hkWork ? '年终花红 / 双粮' : '年终奖', amount: bonusAmount(w.bonusMonths), chance: w.bonusShare, bonus: true });
+    if (salary && cal === raiseMonth) ev.push({ kind: 'raise', name: '年度调薪', amount: salary * w.raiseMean, chance: w.raiseShare, raise: true });
     if (Array.isArray(ctx.items)) ev.push(...itemsInMonth(ctx.items, path, cal));
     return ev;
   });
@@ -76,6 +76,8 @@ export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, params = SI
   const r = rng(seed);
   const totals = Array.from({ length: 12 }, () => []);
   const nets = Array.from({ length: 12 }, () => []);
+  // What actually happened in each simulated month (jobless, bonus received, raise received), for the picture view.
+  const marks = Array.from({ length: 12 }, () => []);
   // P(a spell starts this year) × spell length = 12 × unemployment rate, so the expected number of
   // jobless months over a year equals what the published rate implies.
   const spellChance = Math.min(1, 12 * w.unemployment / spell);
@@ -84,18 +86,20 @@ export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, params = SI
     const jobless = new Set();
     if (r() < spellChance) { const s = Math.floor(r() * 12); for (let k = 0; k < spell; k++) jobless.add((s + k) % 12); }
     for (let i = 0; i < 12; i++) {
+      const seen = [];
       let net = ctx.monthly + hkTax + raise;     // tax is paid as lump sums below, not monthly
-      if (jobless.has(i)) net -= salary + raise; // no pay this month
+      if (jobless.has(i)) { net -= salary + raise; seen.push('jobless'); } // no pay this month
       for (const ev of typical[i]) {
         if (ev.chance !== undefined && r() >= ev.chance) continue;
-        if (ev.raise) { raise = salary * w.raiseMean * between(r, spLo, spHi); net += raise; continue; }
+        if (ev.raise) { raise = salary * w.raiseMean * between(r, spLo, spHi); net += raise; seen.push('raise'); continue; }
+        if (ev.bonus) seen.push('bonus');
         net += ev.bonus ? bonusAmount(w.bonusMonths * between(r, spLo, spHi)) : ev.amount;
       }
       cum += net;
-      totals[i].push(cum); nets[i].push(net);
+      totals[i].push(cum); nets[i].push(net); marks[i].push(seen);
     }
   }
-  return { months, typical, totals, nets };
+  return { months, typical, totals, nets, marks };
 }
 
 export function simulateYear(ctx, options = {}) {
@@ -106,7 +110,7 @@ export function simulateYear(ctx, options = {}) {
       month: i + 1, cal,
       low: percentile(t, .1), mid: percentile(t, .5), high: percentile(t, .9),
       net: percentile(n, .5), baseline: (Number.isFinite(ctx.baseline) ? ctx.baseline : ctx.monthly) * (i + 1),
-      events: typical[i].filter(e => !(e.own && (e.steady || Math.abs(e.amount) < 300))).map(e => ({ name: e.name, amount: e.amount, chance: e.chance, own: !!e.own }))
+      events: typical[i].filter(e => !(e.own && (e.steady || Math.abs(e.amount) < 300))).map(e => ({ kind: e.kind || (e.own ? 'own' : ''), name: e.name, amount: e.amount, chance: e.chance, own: !!e.own }))
     };
   });
 }
