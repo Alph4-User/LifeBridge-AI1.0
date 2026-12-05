@@ -1,8 +1,6 @@
-export const cards = [
-  {city:'香港', landmark:'维多利亚港 · 中环天际线', food:'蛋挞', note:'寄自香港，天星小轮刚靠岸'},
-  {city:'深圳', landmark:'深圳湾 · 平安金融中心', food:'南山荔枝', note:'寄自深圳，湾边风很舒服'},
-  {city:'广州', landmark:'珠江 · 广州塔', food:'虾饺', note:'寄自广州，早茶才刚开市'}
-]
+import {CITIES,drawPostcard,W,H} from './pixel-postcards.js'
+// One source of truth: the city list lives in pixel-postcards.js, the deck derives its cards from it.
+export const cards = CITIES.map(c => ({city:c.name, landmark:c.landmark, food:c.food.replace(/^配/,''), note:c.day}))
 
 export function nightAt(date) {
   const hour = (date.getUTCHours()+8)%24
@@ -22,9 +20,8 @@ export function shuffled(ids, previous) {
   return bag
 }
 
-import {drawPostcard,W,H} from './pixel-postcards.js'
 export const SIZE={width:W,height:H}
-const IDS=['hk','sz','gz']
+const IDS=CITIES.map(c=>c.id)
 
 // Detailed day and night scenes (see pixel-postcards.js); `frame` drives the small animations.
 export function paint(canvas,id,night,frame=0) {

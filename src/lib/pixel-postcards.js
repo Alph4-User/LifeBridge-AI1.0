@@ -1,4 +1,4 @@
-// Pixel-art city postcards (Hong Kong, Shenzhen, Guangzhou) with day and night variants.
+// Pixel-art city postcards (Hong Kong, Shenzhen, Guangzhou, Zhuhai, Macao) with day and night variants.
 // Framework-agnostic: drawPostcard(ctx, cityId, mode, frame) paints one frame on a W×H canvas.
 // Every random choice is seeded, so a scene looks the same on every load; `frame` only drives
 // small animations (water shimmer, boats, twinkling stars, drifting clouds).
@@ -242,10 +242,113 @@ function guangzhou(d, mode, frame) {
   [[134, 88], [143, 88]].forEach(([x, y]) => { d.R(x, y + 1, 7, 3, '#fff3e0'); d.R(x + 1, y, 5, 1, '#fff3e0'); d.R(x + 2, y + 2, 3, 1, '#f2b8ae'); });
 }
 
+
+// ---------------------------------------------------------------- Zhuhai
+// Half-dome with ribs, used for the two shells of the Zhuhai Opera House ("Sun and Moon Shell").
+function shell(d, cx, base, r, body, rib, glow) {
+  for (let x = -r; x <= r; x++) {
+    const h = Math.round(Math.sqrt(Math.max(0, r * r - x * x)) * .85);
+    d.R(cx + x, base - h, 1, h, body);
+    if (x % 3 === 0) d.R(cx + x, base - h, 1, h, rib);
+    d.P(cx + x, base - h, glow);
+  }
+}
+function zhuhai(d, mode, frame) {
+  const day = mode === 'day', rand = rng(756);
+  if (day) {
+    d.sky(['#7fcbe0', '#9ad8e4', '#b9e5e6', '#dbf1e6', '#fbf2cf']);
+    d.disc(22, 15, 7, '#fff1b8'); d.disc(22, 15, 5, '#fffbe0');
+    clouds(d, frame + 150, '#ffffff', '#d9eeec'); birds(d, frame + 40, '#3a5d62');
+  } else {
+    d.sky(['#0c1a33', '#132646', '#1b3358', '#274168', '#375079']);
+    stars(d, frame, 3, 44, '#eef6ff');
+    d.disc(132, 14, 5, '#fff0c2'); d.disc(134, 13, 4, '#132646');
+  }
+  // far hills and the Hengqin skyline across the water
+  d.ridge(HORIZON - 4, day ? '#9ccbb9' : '#1d3550', x => Math.max(0, 16 - Math.abs(x - 28) * .35) + 3 + Math.sin(x / 6));
+  d.ridge(HORIZON - 4, day ? '#7fb6a3' : '#162b45', x => Math.max(0, 12 - Math.abs(x - 140) * .3) + 2);
+  const body = day ? ['#6f9bb0', '#5e8aa0', '#7fa8bb'] : ['#17263f', '#1c2d49', '#213453'];
+  const win = day ? '#d8eef4' : '#ffd98a', lit = day ? .3 : .5;
+  [[48, 8, 40], [57, 7, 34], [65, 9, 44], [75, 7, 38], [84, 8, 46], [150, 9, 42]]
+    .forEach(([x, w, top], i) => tower(d, rand, { x, w, top, base: HORIZON - 1, body: body[i % 3], win, lit }));
+  // Zhuhai Opera House: a big "sun" shell and a small "moon" shell on an islet
+  const shellBody = day ? '#f6efe2' : '#cfd6ea', shellRib = day ? '#d6c7ad' : '#8e9bc4';
+  d.R(96, HORIZON - 2, 50, 3, day ? '#8e8f78' : '#2a3a4f');
+  shell(d, 113, HORIZON - 2, 15, shellBody, shellRib, day ? '#ffffff' : '#fff0c0');
+  shell(d, 138, HORIZON - 2, 8, shellBody, shellRib, day ? '#ffffff' : '#fff0c0');
+  if (day === false) { d.R(100, HORIZON - 4, 26, 1, '#ffd98a'); d.R(132, HORIZON - 4, 13, 1, '#ffd98a'); }
+  water(d, frame, day ? { deep: '#3a9aaa', mid: '#5bb5bf', glint: '#e0f7f4' } : { deep: '#0b1c38', mid: '#122a4a', glint: '#40669c', reflections: [[113, 8, '#ffe0a055'], [138, 4, '#ffe0a055'], [66, 5, '#ffd98a44'], [86, 4, '#ffd98a44']] });
+  // sailing boat
+  const bx = 160 - ((frame * .3) % 200);
+  d.R(bx, 77, 14, 2, day ? '#8a5a34' : '#3a2a22'); d.R(bx + 6, 66, 1, 11, day ? '#6b4a2c' : '#4a3a30');
+  for (let i = 0; i < 9; i++) d.R(bx + 7, 67 + i, Math.max(1, 6 - (i >> 1)), 1, day ? '#fff6e6' : '#d9d2c4');
+  ledge(d, mode); lamp(d, 70, mode, frame); lamp(d, 134, mode, frame);
+  // Fisher Girl statue on her rock, holding up the pearl
+  d.R(20, 82, 18, 8, day ? '#7e8a86' : '#3a4656'); d.R(23, 79, 12, 4, day ? '#939f9a' : '#46556a'); d.R(26, 77, 6, 3, day ? '#a7b2ac' : '#556680');
+  d.R(27, 62, 3, 15, day ? '#f4f1ea' : '#d9deee'); d.R(26, 66, 5, 6, day ? '#f4f1ea' : '#d9deee'); d.R(28, 59, 2, 3, day ? '#f4f1ea' : '#d9deee');
+  d.R(30, 58, 1, 6, day ? '#f4f1ea' : '#d9deee'); d.R(30, 54, 3, 3, day ? '#ffeef2' : '#fff4d8');
+  if (frame % 20 < 10) { d.P(34, 55, '#ffffffaa'); d.P(31, 52, '#ffffffaa'); }
+  // grilled oyster on the railing
+  d.R(116, 97, 14, 2, day ? '#7b6a55' : '#5a4c3f'); d.R(115, 94, 16, 3, day ? '#9a8870' : '#7a6a56');
+  d.R(117, 93, 12, 2, '#f4efe0'); d.R(119, 92, 8, 1, '#fbf8ee'); d.P(121, 93, '#e6dcc4'); d.P(125, 93, '#d8e6c8'); d.P(123, 91, '#7fb06a');
+}
+
+// ---------------------------------------------------------------- Macao
+function macao(d, mode, frame) {
+  const day = mode === 'day', rand = rng(853);
+  if (day) {
+    d.sky(['#86c6ee', '#a4d4f0', '#c4e3f0', '#e6efe6', '#fbeccb']);
+    d.disc(126, 15, 7, '#fff0bd'); d.disc(126, 15, 5, '#fffae0');
+    clouds(d, frame + 220, '#ffffff', '#dcebf5'); birds(d, frame + 70, '#4a5a6a');
+  } else {
+    d.sky(['#140f33', '#1f1a4a', '#2d2561', '#43347a', '#5a4286']);
+    stars(d, frame, 4, 42, '#fff0d8');
+    d.disc(20, 13, 5, '#fdeec8'); d.disc(22, 12, 4, '#1f1a4a');
+  }
+  d.ridge(HORIZON - 5, day ? '#9cbfa6' : '#2a2650', x => Math.max(0, 14 - Math.abs(x - 66) * .35) + 3 + Math.sin(x / 5));
+  const body = day ? ['#f0c9c0', '#e8d6b0', '#c9b7d6'] : ['#3a2850', '#2f2a58', '#43305f'];
+  const win = day ? '#fff6e2' : '#ffd070', lit = day ? .25 : .6;
+  [[2, 12, 46], [15, 9, 40], [84, 9, 48], [124, 10, 42], [136, 9, 36], [148, 11, 44]]
+    .forEach(([x, w, top], i) => tower(d, rand, { x, w, top, base: HORIZON, body: body[i % 3], win, lit }));
+  // Ruins of St. Paul's: facade with pediment and a flight of steps, on the hill
+  const stone = day ? '#d8d2c0' : '#6a6a86', stoneDark = day ? '#a8a28e' : '#4a4a68';
+  d.R(56, 40, 22, 26, stone); d.R(58, 36, 18, 4, stone); d.R(61, 33, 12, 3, stone); d.R(64, 30, 6, 3, stone); d.R(66, 27, 2, 3, stoneDark);
+  for (let y = 44; y < 62; y += 6) { d.R(60, y, 3, 4, stoneDark); d.R(71, y, 3, 4, stoneDark); }
+  d.R(65, 46, 4, 7, stoneDark); d.R(64, 56, 6, 10, stoneDark);
+  for (let i = 0; i < 6; i++) d.R(52 + i, 66 - i, 30 - 2 * i, 1, i % 2 ? stoneDark : stone);
+  // Grand Lisboa: golden lotus tower
+  const gold = day ? '#e2b04a' : '#ffbe4a', goldDark = day ? '#b88a2e' : '#c98a26';
+  d.R(96, 34, 16, 32, gold);
+  for (let y = 34; y < 66; y += 3) d.R(96, y, 16, 1, goldDark);
+  d.disc(104, 30, 11, gold);
+  for (let a = -9; a <= 9; a += 3) d.R(104 + a, 22, 1, 17, goldDark);
+  d.R(103, 14, 2, 8, goldDark); d.disc(104, 13, 2, day ? '#fff0b0' : '#ffe9a0');
+  // Macao Tower: slender shaft, pod and mast
+  const tw = day ? '#8fa4b5' : '#8f9bd0';
+  d.R(34, 18, 2, 48, tw); d.R(32, 56, 6, 10, tw);
+  d.R(28, 30, 14, 3, day ? '#b7c6d3' : '#aab5e8'); d.R(30, 33, 10, 3, tw); d.R(30, 28, 10, 2, day ? '#dce6ee' : '#d0d8ff');
+  d.R(34.5, 6, 1, 12, tw);
+  if (!day && frame % 24 < 14) d.P(35, 5, '#ff6a6a');
+  const reflections = day ? [] : [[35, 4, '#aab5e855'], [104, 12, '#ffbe4a55'], [66, 8, '#8a8ab055'], [10, 5, '#ffd07044'], [140, 6, '#ffd07044']];
+  water(d, frame, day ? { deep: '#3f8db4', mid: '#62a8c8', glint: '#dcf2fa' } : { deep: '#120f35', mid: '#1b1650', glint: '#4a4a98', reflections });
+  // a high-speed ferry
+  const fx = -30 + ((frame * .5) % 200);
+  d.R(fx, 76, 22, 3, day ? '#d8dde2' : '#7a82a8'); d.R(fx + 3, 73, 16, 3, day ? '#f4f6f8' : '#9aa2c8'); d.R(fx + 5, 74, 12, 1, day ? '#4a7a9a' : '#ffe39a');
+  d.R(fx + 18, 77, 6, 1, '#ffffff88');
+  ledge(d, mode); lamp(d, 48, mode, frame); lamp(d, 116, mode, frame);
+  // Portuguese egg tart with the burnt blisters on top
+  d.R(18, 97, 12, 2, '#b8772f'); d.R(17, 94, 14, 3, '#d99a4a');
+  for (let x = 17; x < 31; x += 2) d.P(x, 94, '#efb862');
+  d.R(19, 93, 10, 2, '#f2c24a'); d.R(20, 92, 8, 1, '#f7d87a');
+  d.P(21, 93, '#7a3d1a'); d.P(25, 92, '#7a3d1a'); d.P(27, 93, '#9a5528'); d.P(23, 93, '#9a5528');
+}
+
 export const CITIES = [
   { id: 'hk', name: '香港', landmark: '维多利亚港 · 中环天际线', food: '配一个蛋挞', day: '寄自香港，天星小轮刚靠岸', night: '寄自香港，海港两岸灯火通明', draw: hongKong },
   { id: 'sz', name: '深圳', landmark: '深圳湾 · 平安金融中心', food: '配几颗南山荔枝', day: '寄自深圳，湾边风很舒服', night: '寄自深圳，深圳湾大桥亮灯了', draw: shenzhen },
-  { id: 'gz', name: '广州', landmark: '珠江 · 广州塔', food: '配一笼虾饺', day: '寄自广州，早茶才刚开市', night: '寄自广州，小蛮腰换了颜色', draw: guangzhou }
+  { id: 'gz', name: '广州', landmark: '珠江 · 广州塔', food: '配一笼虾饺', day: '寄自广州，早茶才刚开市', night: '寄自广州，小蛮腰换了颜色', draw: guangzhou },
+  { id: 'zh', name: '珠海', landmark: '情侣路 · 日月贝 · 渔女', food: '配一份烤生蚝', day: '寄自珠海，情侣路的海风刚好', night: '寄自珠海，日月贝亮起来了', draw: zhuhai },
+  { id: 'mo', name: '澳门', landmark: '旅游塔 · 大三巴 · 葡京', food: '配一个葡挞', day: '寄自澳门，大三巴的台阶晒着太阳', night: '寄自澳门，葡京的灯把海面染金了', draw: macao }
 ];
 
 export function drawPostcard(g, cityId, mode = 'day', frame = 0) {

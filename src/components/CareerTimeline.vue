@@ -1,4 +1,5 @@
 <script setup>
+import {bay as bayCities} from '../../lib/profile-cities.json'
 import PetFace from './PetFace.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
@@ -7,7 +8,7 @@ import careerList from '../careers.json'
 const props=defineProps({profile:Object,embedded:Boolean})
 const quoteShift=ref(0),todayQuote=computed(()=>quoteShift.value?quoteFor(Math.floor(Date.now()/86400000)+quoteShift.value):dayQuote())
 defineEmits(['back','ask'])
-const cities=['香港','深圳','广州','珠海','澳门','东莞','佛山','中山','惠州','江门','肇庆']
+const cities=bayCities
 // Same list as the decision assistant and the profile form (src/careers.json).
 const baseIndustries=[...careerList.filter(c=>!c.profileOnly).map(c=>c.name),'其他/未确定']
 const restoredIndustry=ref('')
