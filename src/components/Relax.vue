@@ -106,4 +106,13 @@ const left=computed(()=>bubbles.value.filter(b=>!b.popped).length)
 @keyframes sparkle{0%,100%{opacity:0;transform:rotate(var(--a)) translateY(-118px) scale(.4)}50%{opacity:.95;transform:rotate(calc(var(--a) + 40deg)) translateY(-122px) scale(1)}}
 .cue{font-size:24px!important}
 @media(prefers-reduced-motion:reduce){.orb.idle,.wave,.spark.go{animation:none}}
+/* night mode: the pond, the bubbles and the breathing orb follow the theme */
+.v3.dark .field,[data-postcard=dusk] .field{background:linear-gradient(180deg,#16263b,#241f3d 55%,#2f2a2a)!important}
+.v3.dark .bub,[data-postcard=dusk] .bub{color:hsl(var(--h),70%,92%);border-color:hsla(var(--h),70%,70%,.75);background:radial-gradient(circle at 30% 26%,hsla(var(--h),80%,78%,.55),hsla(var(--h),65%,45%,.4) 72%);box-shadow:inset -6px -8px 14px hsla(var(--h),70%,30%,.5),0 0 18px hsla(var(--h),80%,60%,.35)}
+.v3.dark .bub::before,[data-postcard=dusk] .bub::before{background:rgba(255,255,255,.55)}
+.v3.dark .count,[data-postcard=dusk] .count{color:#ffe9b0}
+.v3.dark .ring-bg,[data-postcard=dusk] .ring-bg{stroke:rgba(255,255,255,.16)}.v3.dark .ring-fg,[data-postcard=dusk] .ring-fg{stroke:#ffd777}
+.v3.dark .cue,.v3.dark .said,[data-postcard=dusk] .cue,[data-postcard=dusk] .said{color:#f1ead8}
+.v3.dark .said,[data-postcard=dusk] .said{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.18)}
+.v3.dark .ph-idle .orb,[data-postcard=dusk] .ph-idle .orb{box-shadow:0 0 40px rgba(159,196,179,.35)}
 </style>
