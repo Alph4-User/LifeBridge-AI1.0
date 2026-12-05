@@ -7,6 +7,7 @@ import profileCities from '../lib/profile-cities.json'
 import {useBayTheme} from './lib/bay-theme.js'
 import ThemeSwitch from './components/ThemeSwitch.vue'
 import MyTiles from './components/MyTiles.vue'
+import Buddy from './components/Buddy.vue'
 import PostcardDeck from './components/PostcardDeck.vue'
 import BayMap from './components/BayMap.vue'
 import {demo} from './postcard-preview.js'
@@ -304,7 +305,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
 </form>
 </div>
 </section>
-<div v-show="page==='decision'"><div class="section-title"><div><h2 ref="decisionHeading" tabindex="-1">{{topic}}</h2></div></div><nav class="step-nav" aria-label="决策页分步导航"><button v-for="st in steps" :key="st.id" type="button" :class="{on:activeStep===st.id}" @click="jump(st.id)"><b>{{st.n}}</b>{{st.t}}</button></nav><div v-if="profile" id="me" class="panel"><h3>我的情况<small v-if="guest" class="hint"> · 这是游客示例资料，可以在账号菜单的“修改资料”里换成你自己的</small></h3><MyTiles :tiles="profileTiles" :owner="storageId" /></div><div v-else-if="answers.some(Boolean)" class="panel"><h3>我的情况</h3><p>{{answers.filter(Boolean).join(' · ')}}</p><p class="hint">下面的数字先按你选的薪资区间和偏好填好了，实际工资和开销都可以在下面改。</p></div><Simulator ref="simulator" v-if="visitedDecision" :owner="storageId" :key="revision" :answers="answers" :personal-profile="profile" :stages="stages" :goals="questions[1].options" :saving-profile="busy" :profile-message="aboutMessage" :preference-message="preferenceMessage" @save-about="saveAbout" @save-preferences="savePreferences" @result="acceptDecision"/><DecisionIntelligence v-if="visitedDecision" :key="revision" :personal-profile="profile" :decision-profile="decision?.profile" :debug-mode="debugMode" @apply-suggestion="applyDecisionSuggestion" @ask="askFromIntelligence" @mission="completeMission"/><div class="toolbar"><button class="primary" @click="question=topic;openQuestion()">继续问 AI</button></div><ActionPlan :decision="decision" :evidence="evidence"/>
+<div v-show="page==='decision'"><div class="section-title head-with-buddy"><div><h2 ref="decisionHeading" tabindex="-1">{{topic}}</h2></div><Buddy class="head-buddy" mood="wave" :size="46" row say="选一条路，我陪你把一年算清楚"/></div><nav class="step-nav" aria-label="决策页分步导航"><button v-for="st in steps" :key="st.id" type="button" :class="{on:activeStep===st.id}" @click="jump(st.id)"><b>{{st.n}}</b>{{st.t}}</button></nav><div v-if="profile" id="me" class="panel"><h3>我的情况<small v-if="guest" class="hint"> · 这是游客示例资料，可以在账号菜单的“修改资料”里换成你自己的</small></h3><MyTiles :tiles="profileTiles" :owner="storageId" /></div><div v-else-if="answers.some(Boolean)" class="panel"><h3>我的情况</h3><p>{{answers.filter(Boolean).join(' · ')}}</p><p class="hint">下面的数字先按你选的薪资区间和偏好填好了，实际工资和开销都可以在下面改。</p></div><Simulator ref="simulator" v-if="visitedDecision" :owner="storageId" :key="revision" :answers="answers" :personal-profile="profile" :stages="stages" :goals="questions[1].options" :saving-profile="busy" :profile-message="aboutMessage" :preference-message="preferenceMessage" @save-about="saveAbout" @save-preferences="savePreferences" @result="acceptDecision"/><DecisionIntelligence v-if="visitedDecision" :key="revision" :personal-profile="profile" :decision-profile="decision?.profile" :debug-mode="debugMode" @apply-suggestion="applyDecisionSuggestion" @ask="askFromIntelligence" @mission="completeMission"/><div class="toolbar"><button class="primary" @click="question=topic;openQuestion()">继续问 AI</button></div><ActionPlan :decision="decision" :evidence="evidence"/>
 <section v-if="account&&profile" class="lb-career-next" aria-label="下一步职业规划"><div class="lb-career-next-copy"><small>下一步 · CAREER COMPASS</small><h2>想清楚了，就开始准备</h2><p>看看你想去的城市和行业都在招什么人，排一张自己的求职时间表。去哪里不用现在就定。</p></div><button type="button" class="primary lb-career-next-button" @click="go('career')">进入职业规划 <span aria-hidden="true">→</span></button></section></div>
 <CareerTimeline v-if="page==='career'&&account&&profile" :profile="profile" embedded @ask="askFromIntelligence"/>
 <CareerAdvisor
@@ -316,7 +317,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
 
 <Discover v-if="page==='discover'" :key="account" :account="account" :profile="profile" @login="pendingPage='discover';go('home')"/>
 <div v-if="debugMode" v-show="page==='sources'"><Evidence @evidence="evidence=$event"/><div class="panel"><h3>你的数据与隐私</h3><p>你的资料存在我们自己的服务器上；导入的资料和计算也只在我们的后端处理。</p></div></div>
-</main><footer v-if="page!=='home'">这里的内容来自公开资料和你填的信息，只供参考，不算法律、移民、税务或理财建议。</footer>
+</main><footer v-if="page!=='home'" class="buddy-footer"><Buddy mood="sleep" :size="26"/><span>这里的内容来自公开资料和你填的信息，只供参考，不算法律、移民、税务或理财建议。</span></footer>
 <nav v-show="page!=='home'" class="mobile-tabs lb-mobile-tabs" :style="{gridTemplateColumns: 'repeat('+tabs.length+',minmax(0,1fr))'}" aria-label="手机导航"><button v-for="t in tabs" :key="t[0]" :class="{active:page===t[0]}" :aria-current="page===t[0]?'page':undefined" @click="go(t[0])">{{t[1]}}</button></nav>
 </div>
 <JourneyIntro v-if="journeyOpen" :profile="profile" @complete="endJourney"/>

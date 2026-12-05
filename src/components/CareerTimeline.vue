@@ -2,6 +2,8 @@
 import {bay as bayCities} from '../../lib/profile-cities.json'
 import PetFace from './PetFace.vue'
 import EventIcon from './EventIcon.vue'
+import BuddyNote from './BuddyNote.vue'
+import Buddy from './Buddy.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {showCheer,dayQuote,quoteFor} from '../lib/companion.js'
@@ -98,10 +100,10 @@ const fmt=date=>date.slice(5).replace('-',' / ')
    <p v-if="dirty" class="ct-muted">目标改了，要重新生成，存好的计划才会更新。</p>
   </section>
   <div class="ct-main">
-   <p v-if="loading" role="status">正在加载你的职业计划…</p>
+   <BuddyNote v-if="loading" mood="think" title="桥桥正在翻你的计划…" text="马上就好"/>
    <p v-if="error" class="ct-error" role="alert">{{error}}。已有计划不受影响。</p>
-   <div v-if="busy" class="ct-card" role="status"><strong>正在寻找招聘相关资料</strong><p>会分别搜你选的城市的公开资料和网友经验，再排出先做什么。没找到招聘公告，就不会编日期。</p></div>
-   <div v-if="!plan&&!loading&&!busy" class="ct-card ct-empty"><div class="ct-symbol">↗</div><h2>下一站去哪，你说了算</h2><p>选好城市和行业，就能生成你的求职计划。也可以先不联网，把简历、面试和要盯的招聘排一排。</p></div>
+   <BuddyNote v-if="busy" mood="think" title="桥桥正在帮你找招聘资料" text="分别搜你选的城市的公开资料和网友经验，再排出先做什么。没找到招聘公告，就不会编日期。"/>
+   <div v-if="!plan&&!loading&&!busy" class="ct-card ct-empty"><Buddy mood="wave" :size="72"/><h2>下一站去哪，你说了算</h2><p>选好城市和行业，就能生成你的求职计划。也可以先不联网，把简历、面试和要盯的招聘排一排。</p></div>
    <template v-if="plan">
     <aside class="ct-card ct-warm" aria-label="今日一句"><span class="ct-warm-mark" aria-hidden="true">♡</span><p>{{todayQuote}}</p><button type="button" class="secondary" @click="quoteShift++">换一句</button></aside>
     <div class="ct-card ct-progress"><div class="ct-reward"><span>成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 {{wallet?.today?.career?.used??"—"}} / 4</span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
@@ -134,7 +136,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
     </div>
     <div v-if="plan.mode==='live'" class="ct-card ct-ev">
      <div class="ct-ev-head"><div><h2>招聘资料与经验</h2><p class="ct-muted">搜到 {{evidence.length}} 条，先挑了最值得看的放在前面。</p></div><ul class="ct-ev-stats" aria-label="资料概况"><li><b>{{matched}}</b><small>条和你的条件吻合</small></li><li><b>{{evidence.filter(e=>e.kind==='employer').length}}</b><small>条来自企业官网</small></li><li><b>{{evidence.filter(e=>e.date).length}}</b><small>条带日期</small></li></ul></div>
-     <p v-if="!evidence.length" class="ct-muted">没找到合适的资料，可以改改目标或者等会儿再试。准备计划照样能用。</p>
+     <BuddyNote v-if="!evidence.length" mood="sleep" title="这次没找到合适的资料" text="可以改改目标、换个城市，或者等会儿再试。准备计划照样能用。"/>
      <template v-if="evBest.length">
       <h3 class="ct-ev-sub"><span class="ct-star" aria-hidden="true">★</span>最值得先看</h3>
       <div class="ct-ev-best">

@@ -7,6 +7,7 @@ import './rounded.css';
 import './harbour-login.css';
 import './postal-ui.css';
 import './night.css';
+import './buddy.css';
 import { mountLifeBridgePet } from './lib/pet-bootstrap.js';
 
 import {demo} from './postcard-preview.js';

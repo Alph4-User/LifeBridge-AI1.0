@@ -1,6 +1,7 @@
 <script setup>
 import {showCoinNotice} from '../lib/coin-notice.js'
 import {showCheer} from '../lib/companion.js'
+import BuddyNote from './BuddyNote.vue'
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
 import Relax from './Relax.vue'
@@ -112,13 +113,13 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
     </form>
     <button v-else class="primary" @click="$emit('login')">登录后发帖和回复</button>
     <section class="zh-feed" aria-label="来自知乎的暖心帖"><div class="zh-head"><h3>来自知乎 · 过来人的话</h3><span class="hint">{{circle?'和这个圈子有关的':'互相支持、互相打气的'}}</span></div>
-      <p v-if="feedBusy" class="hint">正在找知乎上的暖心帖…</p><p v-else-if="feedNote" class="hint">{{feedNote}}</p>
+      <BuddyNote v-if="feedBusy" compact mood="think" title="桥桥正在翻知乎…" text="找几条过来人说的暖心话"/><p v-else-if="feedNote" class="hint">{{feedNote}}</p>
       <ul v-if="feed.length" class="zh-list"><li v-for="f in feed" :key="f.url"><a :href="f.url" target="_blank" rel="noopener noreferrer"><span class="zh-tag">知乎</span><strong>{{f.title}}</strong><span v-if="f.excerpt" class="zh-ex">{{f.excerpt}}</span><small><template v-if="f.votes!=null">👍 {{f.votes}}</template><template v-if="f.comments!=null"> · 💬 {{f.comments}}</template> · 阅读原文 ↗</small></a></li></ul>
     </section>
     <h3>{{currentCircle?currentCircle.name+'里的帖子':'大家在聊'}}</h3>
     <p v-if="wallError" role="alert">{{wallError}} <button class="secondary" :disabled="wallBusy" @click="loadWall()">重新加载</button></p>
     <p v-if="notice" role="status">{{notice}}</p>
-    <p v-if="!items.length && !wallError" class="hint">{{wallBusy?'正在加载…':currentCircle?'这个圈子还没有帖子，你来发第一个吧。':'还没有人发帖，你来说第一句吧。'}}</p>
+    <BuddyNote v-if="!items.length && !wallError" :mood="wallBusy?'think':'wave'" :title="wallBusy?'桥桥正在翻帖子…':currentCircle?'这个圈子还没有帖子':'这里还很安静'" :text="wallBusy?'':currentCircle?'你来发第一个吧，说说你的情况也行。':'你来说第一句吧，焦虑、迷茫、小开心都可以。'"/>
     <article v-for="row in items" :key="row.id" class="post">
       <header class="post-head"><span class="av" :style="avatarStyle(row.handle)" aria-hidden="true">{{initial(row.handle)}}</span><div><b>{{row.handle}}<span v-if="row.mine" class="op">我</span></b><div class="post-meta"><time :datetime="row.created">{{time(row.created)}}</time><span v-if="row.circle" class="circle-badge">{{circleName(row.circle)}}</span><span v-if="row.tag" class="tag-badge">{{row.tag}}</span></div></div></header>
       <h4 v-if="row.title" class="post-title">{{row.title}}</h4>
@@ -152,7 +153,7 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
   <section class="panel trends side">
     <div class="heading"><h1>知乎热榜</h1><span v-if="hot" class="hint">{{hot.stale?'上次成功获取':'获取于'}} {{time(hot.updatedAt)}}</span></div>
     <div class="toolbar"><button v-for="v in [false,true]" :key="String(v)" class="secondary" :aria-pressed="bay===v" @click="bay=v;expanded=false">{{v?'湾区相关':'全站热榜'}}</button></div>
-    <p v-if="hotBusy" role="status">正在获取知乎热榜…</p>
+    <BuddyNote v-if="hotBusy" compact mood="think" title="桥桥正在取热榜…"/>
     <p v-if="hotError" role="alert">{{hotError}} <button class="secondary" @click="loadHot">重试</button></p>
     <p v-if="hot?.stale" class="hint">这次没刷新成功，先看上次的榜单。</p>
     <p v-if="bay" class="hint">标题或摘要里提到湾区城市的才会显示，数字是在知乎总榜的排名。</p>
