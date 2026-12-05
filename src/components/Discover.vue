@@ -13,21 +13,39 @@ const circles=ref([]),circle=ref(''),postCircle=ref('')
 const suggested=computed(()=>{const p=props.profile||{};return p.stage==='港校应届毕业生'?'hk-grads':p.work==='香港'&&p.home==='深圳'?'cross-border':p.work==='香港'?'hk-work':p.work==='深圳'?'sz-return':''})
 const circleName=id=>circles.value.find(c=>c.id===id)?.name||''
 const currentCircle=computed(()=>circles.value.find(c=>c.id===circle.value))
-const answers=ref({}),drafts=ref({}),opened=ref({})
+const comments=ref({}),opened=ref({}),replyDraft=ref({}),replyTo=ref({}),title=ref('')
 function rewardNotice(r,label){
  if(r?.wallet)showCoinNotice(r,{label})
  return r?.amount?' · +'+r.amount+' 金币，已到账':r?.reason==='limit'?' · 今日奖励已达上限':r?.reason==='short'?' · 少于 10 个字或者重复太多，这次没有金币':r?.reason==='already'?' · 重复内容不奖励':''
 }
-async function loadAnswers(row,more=false){
+const initial=h=>String(h||'?').slice(0,2)
+function avatarStyle(h){let n=0;for(const ch of String(h||''))n=(n*31+ch.charCodeAt(0))%360;return{background:'hsl('+n+' 38% 42%)'}}
+const shown=row=>opened.value[row.id]?(comments.value[row.id]||[]):(row.preview||[])
+async function loadComments(row,more=false){
  if(wallBusy.value)return
- if(!more&&opened.value[row.id]){opened.value[row.id]=false;return}
  wallBusy.value=true;wallError.value=''
- try{const old=answers.value[row.id]||[],data=await api('/api/discover/answers?id='+row.id+(more&&old.length?'&before='+old.at(-1).id:''));answers.value[row.id]=more?[...old,...data.items]:data.items;opened.value[row.id]=true}catch(e){wallError.value=e.message}finally{wallBusy.value=false}
+ try{const old=more?comments.value[row.id]||[]:[],data=await api('/api/discover/comments?id='+row.id+(more&&old.length?'&after='+old.at(-1).id:''));comments.value[row.id]=[...old,...data.items];opened.value[row.id]=true}catch(e){wallError.value=e.message}finally{wallBusy.value=false}
 }
-async function answer(row){
- if(wallBusy.value||!drafts.value[row.id]?.trim())return
+async function toggleThread(row){if(opened.value[row.id]){opened.value[row.id]=false;return}await loadComments(row)}
+function setReply(row,c){replyTo.value[row.id]=c;document.getElementById('reply-'+row.id)?.focus()}
+async function sendReply(row){
+ const text=(replyDraft.value[row.id]||'').trim()
+ if(wallBusy.value||!text)return
  wallBusy.value=true;wallError.value='';notice.value=''
- try{const a=await api('/api/discover/answers',{id:row.id,text:drafts.value[row.id].trim()});answers.value[row.id]=[a,...(answers.value[row.id]||[])];row.answerCount=(row.answerCount||0)+1;drafts.value[row.id]='';notice.value='回答已发布'+rewardNotice(a.reward,'回答已发布');showCheer({type:'answer'},{delay:a.reward?.wallet?900:300})}catch(e){wallError.value=e.message}finally{wallBusy.value=false}
+ try{
+  const c=await api('/api/discover/comments',{id:row.id,text,replyTo:replyTo.value[row.id]?.id??null})
+  row.commentCount=(row.commentCount||0)+1
+  if(opened.value[row.id])comments.value[row.id]=[...(comments.value[row.id]||[]),c]
+  else{const data=await api('/api/discover/comments?id='+row.id);comments.value[row.id]=data.items;opened.value[row.id]=true}
+  replyDraft.value[row.id]='';replyTo.value[row.id]=null
+  notice.value='回复已发布'+rewardNotice(c.reward,'回复已发布');showCheer({type:'answer'},{delay:c.reward?.wallet?900:300})
+ }catch(e){wallError.value=e.message}finally{wallBusy.value=false}
+}
+async function delComment(row,c){
+ if(!window.confirm('删除这条回复？'))return
+ wallBusy.value=true;wallError.value=''
+ try{await api('/api/discover/comments/delete',{id:c.id});comments.value[row.id]=(comments.value[row.id]||[]).filter(x=>x.id!==c.id);row.preview=(row.preview||[]).filter(x=>x.id!==c.id);row.commentCount=Math.max(0,(row.commentCount||1)-1)}
+ catch(e){wallError.value=e.message}finally{wallBusy.value=false}
 }
 const filtered=computed(()=> (hot.value?.items || []).filter(item=>!bay.value || item.bayArea))
 const visible=computed(()=> expanded.value ? filtered.value : filtered.value.slice(0,10))
@@ -49,14 +67,14 @@ async function publish(){
   if(wallBusy.value || !text.value.trim())return
   wallBusy.value=true;wallError.value='';notice.value=''
   try{
-    const row=await api('/api/discover/questions',{text:text.value.trim(),tag:tag.value,circle:postCircle.value})
-    if(!circle.value||circle.value===row.circle)items.value.unshift(row);loadCircles();text.value='';tag.value='';notice.value='已发布到 LifeBridge'+(row.circle?'「'+circleName(row.circle)+'」':'')+rewardNotice(row.reward,'帖子已发布');showCheer({type:'post'},{delay:row.reward?.wallet?900:300})
+    const row=await api('/api/discover/questions',{title:title.value.trim(),text:text.value.trim(),tag:tag.value,circle:postCircle.value})
+    if(!circle.value||circle.value===row.circle)items.value.unshift(row);loadCircles();text.value='';title.value='';tag.value='';notice.value='已发布到 LifeBridge'+(row.circle?'「'+circleName(row.circle)+'」':'')+rewardNotice(row.reward,'帖子已发布');showCheer({type:'post'},{delay:row.reward?.wallet?900:300})
   }catch(e){wallError.value=e.message}finally{wallBusy.value=false}
 }
 async function withdraw(id){
-  if(!window.confirm('从站内提问墙撤回这个问题？'))return
+  if(!window.confirm('撤回这个帖子？里面的回复会一起删除。'))return
   wallBusy.value=true;wallError.value='';notice.value=''
-  try{await api('/api/discover/withdraw',{id});items.value=items.value.filter(q=>q.id!==id);notice.value='问题已撤回。'}
+  try{await api('/api/discover/withdraw',{id});items.value=items.value.filter(q=>q.id!==id);notice.value='帖子已撤回。'}
   catch(e){wallError.value=e.message}finally{wallBusy.value=false}
 }
 async function loadCircles(){try{circles.value=(await api('/api/discover/circles')).items}catch{}}
@@ -68,8 +86,58 @@ async function like(row){
 onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.value;loadWall()})
 </script>
 <template>
-<div class="discover">
-  <section class="panel trends">
+<div class="discover forum-page">
+  <section class="panel voice">
+    <div class="heading"><h1>湾区人生圈</h1><span class="hint">同路人互相答疑、说说心里话</span></div>
+    <p class="forum-lead">找工作的路上，大家都会焦虑。把你的情况说出来，也看看别人是怎么走过来的。</p>
+    <div class="circle-bar" role="tablist" aria-label="选择圈子">
+      <button type="button" role="tab" class="circle-chip" :aria-selected="circle===''" @click="pickCircle('')">全部</button>
+      <button v-for="c in circles" :key="c.id" type="button" role="tab" class="circle-chip" :aria-selected="circle===c.id" @click="pickCircle(c.id)">{{c.name}}<small>{{c.posts}}</small></button>
+    </div>
+    <p v-if="currentCircle" class="circle-intro">{{currentCircle.intro}}</p>
+    <form v-if="account" class="composer" @submit.prevent="publish">
+      <input v-model="title" class="composer-title" maxlength="60" placeholder="标题（选填），比如：深圳到香港上班，早上几点出门最顺？">
+      <textarea v-model="text" maxlength="1000" rows="4" required placeholder="说说你的情况、困惑或者经验……"></textarea>
+      <div class="actions"><label>发到 <select v-model="postCircle"><option value="">不分圈子</option><option v-for="c in circles" :key="c.id" :value="c.id">{{c.name}}</option></select></label><label>话题 <select v-model="tag"><option value="">不选</option><option v-for="t in ['求职','通勤','住房','身份','税务','生活']" :key="t" :value="t">{{t}}</option></select></label><span class="count">{{text.length}}/1000</span>
+        <button class="primary" :disabled="wallBusy||!text.trim()">发布帖子</button></div>
+      <p class="hint">发帖 +5 金币（每天最多 2 次），回复别人 +3 金币（每天最多 3 次）。至少写 10 个字，重复内容不给金币。</p>
+    </form>
+    <button v-else class="primary" @click="$emit('login')">登录后发帖和回复</button>
+    <h3>{{currentCircle?currentCircle.name+'里的帖子':'大家在聊'}}</h3>
+    <p v-if="wallError" role="alert">{{wallError}} <button class="secondary" :disabled="wallBusy" @click="loadWall()">重新加载</button></p>
+    <p v-if="notice" role="status">{{notice}}</p>
+    <p v-if="!items.length && !wallError" class="hint">{{wallBusy?'正在加载…':currentCircle?'这个圈子还没有帖子，你来发第一个吧。':'还没有人发帖，你来说第一句吧。'}}</p>
+    <article v-for="row in items" :key="row.id" class="post">
+      <header class="post-head"><span class="av" :style="avatarStyle(row.handle)" aria-hidden="true">{{initial(row.handle)}}</span><div><b>{{row.handle}}<span v-if="row.mine" class="op">我</span></b><div class="post-meta"><time :datetime="row.created">{{time(row.created)}}</time><span v-if="row.circle" class="circle-badge">{{circleName(row.circle)}}</span><span v-if="row.tag" class="tag-badge">{{row.tag}}</span></div></div></header>
+      <h4 v-if="row.title" class="post-title">{{row.title}}</h4>
+      <p class="post-body">{{row.text}}</p>
+      <div class="post-actions">
+        <button type="button" class="act" :class="{liked:row.liked}" :disabled="wallBusy||!account||row.mine" :title="row.mine?'自己的帖子':account?'觉得有帮助就点一下':'登录后可以点“有用”'" :aria-pressed="!!row.liked" @click="like(row)">👍 有用 {{row.likeCount||0}}</button>
+        <button type="button" class="act" :disabled="wallBusy" @click="toggleThread(row)">💬 {{opened[row.id]?'收起讨论':(row.commentCount?row.commentCount+' 条回复':'写第一条回复')}}</button>
+        <button v-if="row.mine" type="button" class="act danger" :disabled="wallBusy" @click="withdraw(row.id)">撤回</button>
+      </div>
+      <div v-if="shown(row).length" class="thread">
+        <div v-for="c in shown(row)" :key="c.id" class="cm">
+          <span class="av sm" :style="avatarStyle(c.handle)" aria-hidden="true">{{initial(c.handle)}}</span>
+          <div class="cm-body">
+            <div class="cm-head"><b>{{c.handle}}</b><span v-if="c.isAuthor" class="op">楼主</span><span v-if="c.mine" class="op me">我</span><time :datetime="c.created">{{time(c.created)}}</time></div>
+            <p><span v-if="c.replyTo" class="at">回复 @{{c.replyTo.handle}}：</span>{{c.text}}</p>
+            <div class="cm-actions"><button v-if="account" type="button" class="linkbtn" @click="opened[row.id]?setReply(row,c):toggleThread(row)">回复</button><button v-if="c.mine&&opened[row.id]" type="button" class="linkbtn" :disabled="wallBusy" @click="delComment(row,c)">删除</button></div>
+          </div>
+        </div>
+        <button v-if="!opened[row.id]&&row.commentCount>(row.preview||[]).length" type="button" class="linkbtn" :disabled="wallBusy" @click="toggleThread(row)">查看全部 {{row.commentCount}} 条回复</button>
+        <button v-if="opened[row.id]&&(comments[row.id]?.length||0)<row.commentCount" type="button" class="linkbtn" :disabled="wallBusy" @click="loadComments(row,true)">加载更多回复</button>
+      </div>
+      <form v-if="account&&(opened[row.id]||!row.commentCount)" class="reply-box" @submit.prevent="sendReply(row)">
+        <p v-if="replyTo[row.id]" class="replying">回复 @{{replyTo[row.id].handle}} <button type="button" class="linkbtn" @click="replyTo[row.id]=null">取消</button></p>
+        <textarea :id="'reply-'+row.id" v-model="replyDraft[row.id]" maxlength="1000" rows="2" :placeholder="replyTo[row.id]?'回复 @'+replyTo[row.id].handle+'…':'写下你的回复，说说你的经验或建议'"></textarea>
+        <button class="primary" :disabled="wallBusy||!(replyDraft[row.id]||'').trim()">回复</button>
+      </form>
+      <button v-else-if="!account" type="button" class="linkbtn" @click="$emit('login')">登录后参与讨论</button>
+    </article>
+    <button v-if="more" class="secondary" :disabled="wallBusy" @click="loadWall(true)">更早的帖子</button>
+  </section>
+  <section class="panel trends side">
     <div class="heading"><h1>知乎热榜</h1><span v-if="hot" class="hint">{{hot.stale?'上次成功获取':'获取于'}} {{time(hot.updatedAt)}}</span></div>
     <div class="toolbar"><button v-for="v in [false,true]" :key="String(v)" class="secondary" :aria-pressed="bay===v" @click="bay=v;expanded=false">{{v?'湾区相关':'全站热榜'}}</button></div>
     <p v-if="hotBusy" role="status">正在获取知乎热榜…</p>
@@ -85,34 +153,20 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
     <p v-if="hot && !visible.length">{{bay?'这一期热榜里没有跟湾区有关的话题。':'本期暂无话题。'}}</p>
     <button v-if="filtered.length>10" class="secondary" @click="expanded=!expanded">{{expanded?'收起榜单':'查看全部 '+filtered.length+' 条'}}</button>
   </section>
-  <section class="panel voice">
-    <h2>湾区人生圈</h2>
-    <p>按你的处境找到同路人：问问题、分享经验、给别人的帖子点个“有用”。</p>
-    <div class="circle-bar" role="tablist" aria-label="选择圈子">
-      <button type="button" role="tab" class="circle-chip" :aria-selected="circle===''" @click="pickCircle('')">全部</button>
-      <button v-for="c in circles" :key="c.id" type="button" role="tab" class="circle-chip" :aria-selected="circle===c.id" @click="pickCircle(c.id)">{{c.name}}<small>{{c.posts}}</small></button>
-    </div>
-    <p v-if="currentCircle" class="circle-intro">{{currentCircle.intro}}</p>
-    <form v-if="account" @submit.prevent="publish">
-      <label>想说什么<textarea v-model="text" maxlength="240" rows="3" required placeholder="比如，住在深圳、每天到香港上班，哪一段路最花时间？"></textarea></label>
-      <div class="actions"><label>发到 <select v-model="postCircle"><option value="">不分圈子</option><option v-for="c in circles" :key="c.id" :value="c.id">{{c.name}}</option></select></label><label>标签 <select v-model="tag"><option value="">不选标签</option><option v-for="name in ['求职','通勤','住房','身份','税务','生活']" :key="name">{{name}}</option></select></label>
-        <button class="primary" :disabled="wallBusy||!text.trim()">发布到 LifeBridge</button></div>
-      <p class="hint">发出去后所有访客都能看到。发帖 +5 金币（每天最多 2 次），回答别人 +3 金币（每天最多 3 次）。至少写 10 个字，重复内容不给金币。</p>
-    </form>
-    <button v-else class="primary" @click="$emit('login')">登录后提问</button>
-    <h3>{{currentCircle?currentCircle.name+'里的帖子':'大家在聊'}}</h3>
-    <p v-if="wallError" role="alert">{{wallError}} <button class="secondary" :disabled="wallBusy" @click="loadWall()">重新加载</button></p>
-    <p v-if="notice" role="status">{{notice}}</p>
-    <p v-if="!items.length && !wallError" class="hint">{{wallBusy?'正在加载…':currentCircle?'这个圈子还没有帖子，你来发第一个吧。':'还没有人发帖，你来说第一句吧。'}}</p>
-    <article v-for="row in items" :key="row.id" class="question"><p>{{row.text}}</p>
-      <div class="meta"><span v-if="row.circle" class="circle-badge">{{circleName(row.circle)}}</span><span v-if="row.tag">{{row.tag}}</span><time :datetime="row.created">{{time(row.created)}}</time><button type="button" class="secondary like-btn" :class="{liked:row.liked}" :disabled="wallBusy||!account||row.mine" :title="row.mine?'自己的帖子':account?'觉得有帮助就点一下':'登录后可以点“有用”'" :aria-pressed="!!row.liked" @click="like(row)">👍 有用 {{row.likeCount||0}}</button><button class="secondary" :disabled="wallBusy" @click="loadAnswers(row)">{{opened[row.id]?'收起回答':'查看 / 回答'}} · {{row.answerCount||0}}</button>
-      <button v-if="row.mine" class="secondary" :disabled="wallBusy" @click="withdraw(row.id)">撤回我的问题</button></div>
-      <section v-if="opened[row.id]" class="answer-panel"><p v-if="!answers[row.id]?.length" class="hint">暂无回答</p><div v-for="a in answers[row.id]" :key="a.id" class="answer-row"><p>{{a.text}}</p><small>{{a.mine?'我的回答':'社区成员'}} · {{time(a.created)}}</small></div><button v-if="(answers[row.id]?.length||0)<(row.answerCount||0)" type="button" class="secondary" :disabled="wallBusy" @click="loadAnswers(row,true)">更多回答</button><form v-if="account&&!row.mine&&!answers[row.id]?.some(a=>a.mine)" @submit.prevent="answer(row)"><label>我的回答<textarea v-model="drafts[row.id]" maxlength="1000" rows="3" required placeholder="说说你的经验或者建议"></textarea></label><button class="primary" :disabled="wallBusy||!drafts[row.id]?.trim()">发布回答 · +3 金币</button></form><button v-else-if="!account" class="secondary" @click="$emit('login')">登录后回答</button></section>
-    </article>
-    <button v-if="more" class="secondary" :disabled="wallBusy" @click="loadWall(true)">更早的问题</button>
-  </section>
 </div>
 </template>
 <style scoped>
-.discover{max-width:960px;margin:auto}.discover .heading,.actions,.meta{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.discover h1{margin:0;font-size:clamp(28px,5vw,42px)}.discover h2{margin-top:0}.discover h3{margin:28px 0 8px}.hot-list{list-style:none;padding:0;margin:16px 0}.hot-list li,.question{border-top:1px solid var(--line,#d8dfd8);padding:13px 0}.hot-list li{display:flex;gap:12px;align-items:baseline}.rank{font-variant-numeric:tabular-nums;font-weight:700;min-width:2ch;color:var(--muted)}.top{color:#b6582e}.hot-list a{font-weight:650;color:inherit;text-decoration:none}.hot-list a:hover{text-decoration:underline}.discover [aria-pressed=true]{outline:2px solid currentColor}.voice textarea{display:block;width:100%;margin:6px 0 12px}.question p{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}.meta{justify-content:flex-start;color:var(--muted);font-size:.85rem}.meta button:last-of-type{margin-left:auto}.circle-bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}.circle-chip{padding:6px 13px;border-radius:99px;border:2px solid var(--line,#d8dfd8);background:transparent;color:inherit;cursor:pointer;font:inherit}.circle-chip small{margin-left:6px;opacity:.65}.circle-chip[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:var(--pc-on,#fff)}.circle-intro{margin:6px 0 14px;font-size:13px;color:var(--muted)}.circle-badge{padding:1px 9px;border-radius:99px;background:var(--paper,#f1f1ea);border:1px solid var(--line,#d8dfd8)}.like-btn.liked{background:var(--pc-accent,#2f6b52);color:var(--pc-on,#fff)}
-.answer-panel{margin:12px 0 0 12px;padding:12px;border-left:2px solid #8ba6c6}.answer-row{padding:10px 0;border-bottom:1px solid var(--line)}.answer-row small{color:var(--muted)}.answer-panel form{margin-top:12px}</style>
+.discover{max-width:1080px;margin:auto}.forum-page{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;align-items:start}
+.side{position:sticky;top:16px}.discover .heading,.actions,.post-actions,.post-meta,.cm-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.discover .heading{justify-content:space-between}.discover h1{margin:0;font-size:clamp(26px,4vw,38px)}.discover h2{margin-top:0}.discover h3{margin:24px 0 8px}
+.forum-lead{margin:6px 0 4px;color:var(--muted)}.hot-list{list-style:none;padding:0;margin:12px 0}.hot-list li{display:flex;gap:10px;align-items:baseline;border-top:1px solid var(--line,#d8dfd8);padding:10px 0;font-size:14px}.rank{font-variant-numeric:tabular-nums;font-weight:700;min-width:2ch;color:var(--muted)}.top{color:#b6582e}.hot-list a{font-weight:650;color:inherit;text-decoration:none}.hot-list a:hover{text-decoration:underline}.discover [aria-pressed=true]{outline:0}
+.circle-bar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}.circle-chip{padding:6px 13px;border-radius:99px;border:2px solid var(--line,#d8dfd8);background:transparent;color:inherit;cursor:pointer;font:inherit}.circle-chip small{margin-left:6px;opacity:.65}.circle-chip[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:var(--pc-on,#fff)}.circle-intro{margin:6px 0 14px;font-size:13px;color:var(--muted)}
+.composer{display:grid;gap:10px;margin:14px 0;padding:14px;border:2px solid var(--line,#d8dfd8);border-radius:14px}.composer input,.composer textarea,.reply-box textarea{width:100%;box-sizing:border-box;font:inherit;padding:9px 11px;border:1px solid var(--line,#d8dfd8);border-radius:10px;background:var(--surface,#fff);color:inherit}.composer-title{font-weight:650}.actions .count{margin-left:auto;font-size:12px;color:var(--muted)}
+.post{border-top:1px solid var(--line,#d8dfd8);padding:18px 0}.post-head{display:flex;gap:10px;align-items:center}.av{flex:none;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:700;font-size:14px}.av.sm{width:30px;height:30px;font-size:12px}
+.post-meta{font-size:12px;color:var(--muted);gap:8px}.circle-badge,.tag-badge{padding:1px 9px;border-radius:99px;background:rgba(47,107,82,.12);font-size:12px}.tag-badge{background:rgba(201,159,84,.18)}.op{margin-left:6px;padding:1px 7px;border-radius:6px;background:#c99f54;color:#fff;font-size:11px;font-weight:600}.op.me{background:#6b8f7f}
+.post-title{margin:10px 0 4px;font-size:18px}.post-body{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 10px;line-height:1.75}
+.post-actions{gap:8px}.act{padding:6px 12px;border:1px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px}.act:hover:enabled{border-color:var(--pc-accent,#2f6b52)}.act.liked{background:rgba(47,107,82,.14);border-color:var(--pc-accent,#2f6b52)}.act.danger{margin-left:auto;color:#b94b40}.act:disabled{opacity:.55;cursor:default}
+.thread{margin:12px 0 0 14px;padding:4px 0 4px 14px;border-left:3px solid var(--line,#d8dfd8);display:grid;gap:12px}.cm{display:flex;gap:10px}.cm-body{min-width:0;flex:1}.cm-head{font-size:13px;gap:6px}.cm-head time{color:var(--muted);font-size:12px;margin-left:auto}.cm p{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}.at{color:var(--pc-accent,#2f6b52);font-weight:600}.cm-actions{display:flex;gap:14px}
+.linkbtn{background:none;border:0;padding:2px 0;color:var(--pc-accent,#2f6b52);cursor:pointer;font:inherit;font-size:13px;text-decoration:underline}.linkbtn:disabled{opacity:.5}
+.reply-box{display:grid;gap:8px;margin:12px 0 0 14px}.reply-box .primary{justify-self:end}.replying{margin:0;font-size:13px;color:var(--muted)}
+@media(max-width:900px){.forum-page{grid-template-columns:1fr}.side{position:static;order:2}}
+</style>

@@ -2,9 +2,10 @@
 import PetFace from './PetFace.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
-import {showCheer} from '../lib/companion.js'
+import {showCheer,dayQuote,quoteFor} from '../lib/companion.js'
 import careerList from '../careers.json'
 const props=defineProps({profile:Object,embedded:Boolean})
+const quoteShift=ref(0),todayQuote=computed(()=>quoteShift.value?quoteFor(Math.floor(Date.now()/86400000)+quoteShift.value):dayQuote())
 defineEmits(['back','ask'])
 const cities=['香港','深圳','广州','珠海','澳门','东莞','佛山','中山','惠州','江门','肇庆']
 // Same list as the decision assistant and the profile form (src/careers.json).
@@ -88,6 +89,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
    <div v-if="busy" class="ct-card" role="status"><strong>正在寻找招聘相关资料</strong><p>会分别搜你选的城市的公开资料和网友经验，再排出先做什么。没找到招聘公告，就不会编日期。</p></div>
    <div v-if="!plan&&!loading&&!busy" class="ct-card ct-empty"><div class="ct-symbol">↗</div><h2>下一站去哪，你说了算</h2><p>选好城市和行业，就能生成你的求职计划。也可以先不联网，把简历、面试和要盯的招聘排一排。</p></div>
    <template v-if="plan">
+    <aside class="ct-card ct-warm" aria-label="今日一句"><span class="ct-warm-mark" aria-hidden="true">♡</span><p>{{todayQuote}}</p><button type="button" class="secondary" @click="quoteShift++">换一句</button></aside>
     <div class="ct-card ct-progress"><div class="ct-reward"><span>成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 {{wallet?.today?.career?.used??"—"}} / 4</span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
      <div class="ct-between"><div><small>准备任务进度 · 已保存到账户</small><h2>{{doneCount}} / {{plan.tasks.length}} 项完成</h2></div><div class="ct-completion"><strong>{{percent}}%</strong><small>个人任务完成率</small></div></div>
      <div class="ct-bar" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100"><div :style="{width:percent+'%'}"></div></div>
@@ -100,16 +102,15 @@ const fmt=date=>date.slice(5).replace('-',' / ')
     <div class="ct-card">
      <div class="ct-between"><h2>求职行动日历</h2><span class="ct-muted">{{timeline.length-1}} 个节点 · 左右滑动查看</span></div>
      <div class="ct-chips"><button v-for="c in ['全部',...plan.settings.cities]" :key="c" :aria-pressed="cityFilter===c" @click="cityFilter=c">{{c}}</button></div>
-     <p class="ct-muted">你的任务日期只是建议；公司摘要里的日期也不一定是截止日，点原文确认。</p>
      <div class="ct-rail">
       <button type="button" class="ct-nav" aria-label="往前翻" @click="scrollTrack(-1)">‹</button>
       <ol ref="track" class="ct-track" tabindex="0" aria-label="求职行动时间线，可以左右滑动">
        <li v-for="t in timeline" :key="t.id" :class="[t.kind==='today'?'is-today':t.kind==='deadline'?'is-candidate':'is-task',{'is-done':progress[t.id]}]" :data-today="t.kind==='today'?'':null">
         <div class="ct-when"><b>{{t.kind==='today'?'今天':fmt(t.date)}}</b><small>{{t.kind==='today'?fmt(t.date):t.date.slice(0,4)}}</small></div>
         <span class="ct-dot" aria-hidden="true">{{progress[t.id]?'✓':''}}</span>
-        <article v-if="t.kind!=='today'"><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘日期待核实':'个人计划'}}</span></div><h3>{{t.title}}</h3><p>{{t.detail}}</p>
+        <article v-if="t.kind!=='today'"><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘节点':'个人计划'}}</span></div><h3>{{t.title}}</h3><p>{{t.detail}}</p>
          <label v-if="t.kind==='personal'" class="ct-check"><input type="checkbox" :checked="!!progress[t.id]" :disabled="busy||saving||dirty" @change="complete(t,$event.target.checked)"> 标记完成</label>
-         <template v-else><blockquote>{{t.quote}}</blockquote><a :href="t.url" target="_blank" rel="noopener noreferrer">核对企业原文 ↗</a></template>
+         <template v-else><div v-if="t.keywords?.length" class="ct-kw"><span v-for="k in t.keywords" :key="k">{{k}}</span></div><blockquote>{{t.quote}}</blockquote><a :href="t.url" target="_blank" rel="noopener noreferrer">查看企业原文 ↗</a></template>
         </article>
         <p v-else class="ct-today-note">{{t.detail}}</p>
        </li>
@@ -117,8 +118,8 @@ const fmt=date=>date.slice(5).replace('-',' / ')
       <button type="button" class="ct-nav" aria-label="往后翻" @click="scrollTrack(1)">›</button>
      </div>
     </div>
-    <div v-if="plan.mode==='live'" class="ct-card"><h2>招聘资料与经验</h2><p class="ct-muted">这里只放这次搜到的资料。往年的日期、非官方说法、没写清是哪一届的，都不能当成确定的申请时间。</p><p v-if="!evidence.length" class="ct-muted">没找到合适的资料，可以改改目标或者等会儿再试。准备计划照样能用。</p>
-     <article v-for="e in evidence" :key="e.id" class="ct-evidence"><small>{{e.matchLevel==='reference'?'检索方向：':''}}{{e.city}} · {{e.category}}</small><h3>{{e.title}}</h3><p v-if="e.matchNote" class="ct-muted">{{e.matchNote}}</p><p v-if="e.date">{{e.date}} · {{e.dateStatus}}</p><details v-if="e.quote"><summary>查看摘要依据</summary><blockquote>{{e.quote}}</blockquote></details><a :href="e.url" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></article>
+    <div v-if="plan.mode==='live'" class="ct-card"><h2>招聘资料与经验</h2><p class="ct-muted">这次搜到的招聘资料，已按关键词整理好。</p><p v-if="!evidence.length" class="ct-muted">没找到合适的资料，可以改改目标或者等会儿再试。准备计划照样能用。</p>
+     <article v-for="e in evidence" :key="e.id" class="ct-evidence"><small>{{e.matchLevel==='reference'?'检索方向：':''}}{{e.city}} · {{e.category}}</small><h3>{{e.title}}</h3><p v-if="e.matchNote" class="ct-muted">{{e.matchNote}}</p><p v-if="e.date">{{e.date}} · {{e.dateStatus}}</p><div v-if="e.keywords?.length" class="ct-kw"><span v-for="k in e.keywords" :key="k">{{k}}</span></div><details v-if="e.quote"><summary>查看原文摘录</summary><blockquote>{{e.quote}}</blockquote></details><a :href="e.url" target="_blank" rel="noopener noreferrer">查看原文 ↗</a></article>
     </div>
     <div class="ct-card ct-next"><h2>还有想问的？</h2><p>求职时碰到具体问题，可以直接问职业顾问。</p><button class="secondary" @click="$emit('ask','我计划在'+plan.settings.cities.join('或')+'寻找'+plan.settings.industry+'的'+plan.settings.jobType+'机会，请结合我的背景建议下一步准备。')">继续问 AI ↗</button></div>
    </template>
@@ -159,4 +160,6 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 .ct-today-note{margin:0;font-size:12px;line-height:1.6;color:var(--muted,#66766a)}
 .ct-tags{display:flex;gap:6px;flex-wrap:wrap}.ct-tags span{font-size:11px;padding:1px 7px;border:1px solid var(--line,#d5ded5);border-radius:99px;color:var(--muted,#66766a)}
 @media(max-width:640px){.ct-nav{display:none}.ct-rail{grid-template-columns:minmax(0,1fr)}.ct-track>li{flex-basis:78vw}.ct-form{grid-template-columns:minmax(0,1fr)}}
+.ct-warm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-left:4px solid #c99f54}.ct-warm p{flex:1;min-width:200px;margin:0;font-size:15px;line-height:1.7}.ct-warm-mark{font-size:22px;color:#c99f54}
+.ct-kw{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ct-kw span{font-size:12px;padding:3px 10px;border-radius:99px;background:rgba(36,92,77,.1);color:#245c4d;font-weight:600}
 </style>

@@ -29,3 +29,15 @@ test('桥桥的鼓励：第一项、过半、全部完成、取消勾选', async
   assert.equal(cheerFor({type:'unknown'}), null);
   assert.equal(cheerFor(null), null);
 });
+
+test('鸡汤：每次鼓励都带一句温暖的话，同一个数字同一句，任务鼓励停留更久', async () => {
+  const {cheerFor, quoteFor, dayQuote, QUOTES} = await import('../src/lib/companion.js');
+  assert.ok(QUOTES.length >= 20 && new Set(QUOTES).size === QUOTES.length);
+  assert.equal(quoteFor(3), quoteFor(3 + QUOTES.length));
+  assert.ok(QUOTES.every(q => q.length <= 40 && !/[!！]{2}/.test(q)));      // short and calm, no shouting
+  for (const ev of [{type:'task',done:true,doneCount:2,total:8},{type:'post'},{type:'answer'},{type:'plan'}]) {
+    const c = cheerFor(ev);
+    assert.ok(c.quote && QUOTES.includes(c.quote), JSON.stringify(ev));
+  }
+  assert.equal(typeof dayQuote(new Date('2026-12-06')), 'string');
+});

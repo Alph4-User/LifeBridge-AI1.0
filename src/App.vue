@@ -79,6 +79,24 @@ async function tryGuest(){
   busy.value=true;message.value=''
   try{enter(await api('/api/account/guest',{}),true)}catch(e){message.value=e.message}finally{busy.value=false}
 }
+const salaryLabel=v=>(salaryBands.find(b=>b.value===v)?.label)||(v>0?Math.round(v).toLocaleString('zh-CN'):'')
+const profileTiles=computed(()=>{
+  const p=profile.value;if(!p)return []
+  const jobless=p.work==='尚未就业'
+  const crossing=!jobless&&p.work!==p.home
+  const tiles=[
+    {k:'stage',icon:'◎',label:'现阶段',value:p.stage||(jobless?'求职中':'在职'),tone:'a'},
+    {k:'career',icon:'▣',label:jobless?'目标职业':'职业',value:(jobless?p.targetCareer:p.career)||p.career||'未填',tone:'b'},
+    {k:'age',icon:'◔',label:'年龄',value:p.age||'未填',tone:'c'},
+    {k:'route',icon:'⇄',label:crossing?'每天跨境':'工作与居住',value:jobless?p.home+'居住':crossing?p.home+' → '+p.work:p.work+' · 本地',tone:'d',wide:true},
+    {k:'pay',icon:'¤',label:'月薪（'+({HKD:'港币',RMB:'人民币',USD:'美元'}[p.currency]||p.currency)+'）',value:jobless?'暂无收入':salaryLabel(p.salary)||'未填',tone:'e'}
+  ]
+  const [pressure,priority,commute]=answers.value.slice(2,5)
+  if(priority)tiles.push({k:'priority',icon:'★',label:'最在意',value:priority,tone:'f'})
+  if(pressure)tiles.push({k:'pressure',icon:'♢',label:'经济状态',value:pressure,tone:'g'})
+  if(commute)tiles.push({k:'commute',icon:'⏱',label:'通勤上限',value:commute,tone:'h'})
+  return tiles
+})
 const draft=ref(null), draftAnswers=ref([])
 const {cities,notEmployed}=profileCities
 const workOptions=[...cities,notEmployed]
@@ -271,7 +289,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
 </form>
 </div>
 </section>
-<div v-show="page==='decision'"><div class="section-title"><div><h2 ref="decisionHeading" tabindex="-1">{{topic}}</h2></div></div><div v-if="profile" class="panel"><h3>我的情况<small v-if="guest" class="hint"> · 这是游客示例资料，可以在账号菜单的“修改资料”里换成你自己的</small></h3><p>{{profile.age}} · {{profile.career}} · {{profile.work==='尚未就业'?profile.work:profile.work+'工作'}} · {{profile.home}}居住</p></div><div v-else-if="answers.some(Boolean)" class="panel"><h3>我的情况</h3><p>{{answers.filter(Boolean).join(' · ')}}</p><p class="hint">下面的数字先按你选的薪资区间和偏好填好了，实际工资和开销都可以在下面改。</p></div><Simulator ref="simulator" v-if="visitedDecision" :owner="storageId" :key="revision" :answers="answers" :personal-profile="profile" :stages="stages" :goals="questions[1].options" :saving-profile="busy" :profile-message="aboutMessage" :preference-message="preferenceMessage" @save-about="saveAbout" @save-preferences="savePreferences" @result="acceptDecision"/><DecisionIntelligence v-if="visitedDecision" :key="revision" :personal-profile="profile" :decision-profile="decision?.profile" :debug-mode="debugMode" @apply-suggestion="applyDecisionSuggestion" @ask="askFromIntelligence" @mission="completeMission"/><div class="toolbar"><button class="primary" @click="question=topic;openQuestion()">继续问 AI</button></div><ActionPlan :decision="decision" :evidence="evidence"/>
+<div v-show="page==='decision'"><div class="section-title"><div><h2 ref="decisionHeading" tabindex="-1">{{topic}}</h2></div></div><div v-if="profile" class="panel"><h3>我的情况<small v-if="guest" class="hint"> · 这是游客示例资料，可以在账号菜单的“修改资料”里换成你自己的</small></h3><ul class="me-tiles" aria-label="我的情况"><li v-for="t in profileTiles" :key="t.k" :class="['tone-'+t.tone,{wide:t.wide}]"><span class="me-icon" aria-hidden="true">{{t.icon}}</span><small>{{t.label}}</small><strong>{{t.value}}</strong></li></ul></div><div v-else-if="answers.some(Boolean)" class="panel"><h3>我的情况</h3><p>{{answers.filter(Boolean).join(' · ')}}</p><p class="hint">下面的数字先按你选的薪资区间和偏好填好了，实际工资和开销都可以在下面改。</p></div><Simulator ref="simulator" v-if="visitedDecision" :owner="storageId" :key="revision" :answers="answers" :personal-profile="profile" :stages="stages" :goals="questions[1].options" :saving-profile="busy" :profile-message="aboutMessage" :preference-message="preferenceMessage" @save-about="saveAbout" @save-preferences="savePreferences" @result="acceptDecision"/><DecisionIntelligence v-if="visitedDecision" :key="revision" :personal-profile="profile" :decision-profile="decision?.profile" :debug-mode="debugMode" @apply-suggestion="applyDecisionSuggestion" @ask="askFromIntelligence" @mission="completeMission"/><div class="toolbar"><button class="primary" @click="question=topic;openQuestion()">继续问 AI</button></div><ActionPlan :decision="decision" :evidence="evidence"/>
 <section v-if="account&&profile" class="lb-career-next" aria-label="下一步职业规划"><div class="lb-career-next-copy"><small>下一步 · CAREER COMPASS</small><h2>想清楚了，就开始准备</h2><p>看看你想去的城市和行业都在招什么人，排一张自己的求职时间表。去哪里不用现在就定。</p></div><button type="button" class="primary lb-career-next-button" @click="go('career')">进入职业规划 <span aria-hidden="true">→</span></button></section></div>
 <CareerTimeline v-if="page==='career'&&account&&profile" :profile="profile" embedded @ask="askFromIntelligence"/>
 <CareerAdvisor

@@ -87,3 +87,44 @@ test('旧数据库没有 circle 列时会自动升级，旧帖子仍可见', () 
   assert.equal(wall.list(null)[0].likeCount, 0);
   db.close();
 });
+
+test('论坛：多人回复、作者可回复、回复某条评论，昵称不暴露账号', () => {
+  const db = new DatabaseSync(':memory:');
+  const wall = questionWall(db);
+  const post = wall.publish(1, {title:'回深圳还是留香港', text:'毕业后留港还是回深圳，大家怎么选？', circle:'hk-grads'});
+  assert.equal(post.title, '回深圳还是留香港');
+  assert.match(post.handle, /^\S+·[0-9a-f]{2}$/);
+  assert.throws(() => wall.comment(null, {id:post.id, text:'游客回复'}), e => e.status === 401);
+  const a = wall.comment(2, {id:post.id, text:'我选留港，租房压力大但机会多一些'});
+  assert.equal(a.isAuthor, false); assert.equal(a.mine, true);
+  const b = wall.comment(1, {id:post.id, text:'谢谢！那你怎么处理房租？', replyTo:a.id});     // the author may reply
+  assert.equal(b.isAuthor, true);
+  assert.equal(b.replyTo.id, a.id); assert.equal(b.replyTo.handle, a.handle);
+  wall.comment(2, {id:post.id, text:'合租，一个房间大概六七千港币'});               // same person, second reply
+  const thread = wall.comments(null, post.id);
+  assert.deepEqual(thread.map(c => c.id), [a.id, b.id, thread[2].id]);              // oldest first
+  assert.equal(thread[0].uid, undefined);
+  assert.equal(wall.comments(null, post.id, b.id).length, 1);
+  const row = wall.list(null)[0];
+  assert.equal(row.commentCount, 3); assert.equal(row.preview.length, 2);
+  assert.throws(() => wall.comment(3, {id:post.id, text:'回复不存在的评论', replyTo:999}), e => e.status === 404);
+  assert.throws(() => wall.comment(3, {id:999, text:'帖子不存在'}), e => e.status === 404);
+  assert.throws(() => wall.deleteComment(3, a.id), e => e.status === 404);
+  wall.deleteComment(2, a.id);
+  assert.equal(wall.comments(null, post.id).length, 2);
+  wall.withdraw(1, post.id);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM wall_comments').get().n, 0);
+  db.close();
+});
+
+test('旧的单条回答会迁移成评论', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec("CREATE TABLE wall_questions (id INTEGER PRIMARY KEY AUTOINCREMENT, uid INTEGER NOT NULL, text TEXT NOT NULL, tag TEXT NOT NULL, created TEXT NOT NULL)");
+  db.exec("CREATE TABLE wall_answers (id INTEGER PRIMARY KEY AUTOINCREMENT, question INTEGER NOT NULL, uid INTEGER NOT NULL, text TEXT NOT NULL, created TEXT NOT NULL, UNIQUE(question,uid))");
+  db.prepare("INSERT INTO wall_questions(uid,text,tag,created) VALUES(5,'旧帖子','求职','2026-12-01T00:00:00Z')").run();
+  db.prepare("INSERT INTO wall_answers(question,uid,text,created) VALUES(1,6,'旧回答','2026-12-01T01:00:00Z')").run();
+  const wall = questionWall(db);
+  assert.equal(wall.comments(null, 1)[0].text, '旧回答');
+  assert.equal(wall.list(null)[0].commentCount, 1);
+  db.close();
+});

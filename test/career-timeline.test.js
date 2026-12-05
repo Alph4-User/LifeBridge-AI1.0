@@ -77,3 +77,10 @@ t2('every shared career is accepted and has search terms',()=>{
   a2.ok(CAREERS.length>=30);
   for(const c of CAREERS){a2.ok(INDUSTRIES[c.name]?.length,c.name);a2.equal(normalize({cities:[CITIES[0]],industry:c.name,jobType:TYPES[0],mode:'offline'}).industry,c.name)}
 });
+test('keywordsOf pulls role, process, timing and skills out of a post', () => {
+  const {keywordsOf}=require('../lib/career-timeline');
+  const k=keywordsOf('2027届秋招开启，管培生岗位，网申后有笔试和群面，要求会 Python 和 SQL');
+  for(const w of ['秋招','管培生','网申','笔试','Python'])assert.ok(k.includes(w),w);
+  assert.ok(k.length<=8);
+  assert.deepEqual(keywordsOf(''),[]);
+});

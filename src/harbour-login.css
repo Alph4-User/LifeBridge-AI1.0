@@ -54,3 +54,16 @@ html, body { overflow-x: clip }
 .forgot-link{background:none!important;border:0!important;color:var(--harbour-teal,#245c4d)!important;text-decoration:underline;padding:6px 4px!important;font-size:13px;cursor:pointer;min-height:0!important;width:auto!important}
 .auth-envelope p.ok{color:#2c7a5a;background:rgba(67,133,104,.12);border-radius:10px;padding:8px 12px}
 .forgot-row{margin:8px 0 0;text-align:right}
+/* 我的情况：小方块 */
+.me-tiles{list-style:none;margin:14px 0 4px;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.me-tiles li{position:relative;display:grid;gap:4px;align-content:start;min-height:92px;padding:14px 14px 12px;border-radius:14px;border:2px solid var(--line,#d8dfd8);background:var(--surface,#fff);box-shadow:3px 3px 0 var(--postal-shadow,rgba(37,72,58,.12));overflow:hidden;transition:transform .15s}
+.me-tiles li:hover{transform:translateY(-2px)}
+.me-tiles li::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--tile,#438568)}
+.me-tiles li.wide{grid-column:span 2}
+.me-tiles .me-icon{position:absolute;right:10px;top:8px;font-size:22px;line-height:1;color:var(--tile,#438568);opacity:.35}
+.me-tiles small{font-size:12px;color:var(--muted,#66766a);letter-spacing:.04em}
+.me-tiles strong{font-size:clamp(16px,2.2vw,21px);line-height:1.3;overflow-wrap:anywhere;color:var(--ink,#243630)}
+.me-tiles .tone-a{--tile:#438568}.me-tiles .tone-b{--tile:#c99f54}.me-tiles .tone-c{--tile:#6b8fb8}.me-tiles .tone-d{--tile:#b6582e}.me-tiles .tone-e{--tile:#8a6fb0}.me-tiles .tone-f{--tile:#d1a23a}.me-tiles .tone-g{--tile:#4f9aa0}.me-tiles .tone-h{--tile:#7d8f4f}
+@media(max-width:520px){.me-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.me-tiles li.wide{grid-column:span 2}}
+html[data-bay-theme=dusk] .me-tiles li{background:var(--pc-paper,#1f2b27);border-color:var(--pc-line,#3b5a4c)}
+html[data-bay-theme=dusk] .me-tiles strong{color:var(--pc-ink,#e6f0e8)}
