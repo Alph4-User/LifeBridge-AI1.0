@@ -1,5 +1,6 @@
 <script setup>
-import {computed,onMounted,ref} from 'vue'
+import {computed,onMounted,reactive,ref} from 'vue'
+import {PRESETS,FREQUENCIES} from '../ledger.mjs'
 import {simulateYear,simulateRuns} from '../life-sim.mjs'
 import {assumptionLines} from '../sim-params.mjs'
 import {simState,simParams,loadSimParams,startMonth} from '../lib/sim-store.js'
@@ -8,7 +9,7 @@ import {fmt} from '../api.js'
 // One realistic year for a single path. Everything the user can change lives in
 // "我的账本" (Simulator), so this view only shows what that year looks like.
 const props=defineProps({result:Object,busy:Boolean,error:String,context:Object,inline:Boolean})
-const emit=defineEmits(['back'])
+const emit=defineEmits(['back','add-item','remove-item'])
 const money=value=>(value<0?'−':'')+'¥'+fmt(Math.abs(value))
 const axis=v=>Math.abs(v)>=10000?(v/10000).toLocaleString('zh-CN',{maximumFractionDigits:1})+'万':Math.round(v).toLocaleString('zh-CN')
 
@@ -38,16 +39,38 @@ const sampleRuns=computed(()=>{
  const raw=rawRuns.value;if(!raw)return []
  return [0,1,2].map(k=>{
   const run=(sampleSet.value*3+k)*131%400,totals=raw.totals.map(m=>m[run])
-  return {totals,months:raw.months.map((cal,i)=>({cal,net:totals[i]-(i?totals[i-1]:0),kinds:[...new Set([...(raw.typical[i].filter(e=>e.kind&&!e.bonus&&!e.raise).map(e=>e.kind)),...raw.marks[i][run]])]}))}
+  return {totals,months:raw.months.map((cal,i)=>({cal,net:totals[i]-(i?totals[i-1]:0),kinds:[...new Set([...(raw.typical[i].filter(e=>e.kind&&!e.bonus&&!e.raise).map(e=>e.kind)),...raw.marks[i][run]])],items:[...raw.typical[i].filter(e=>(e.kind||e.own)&&!e.bonus&&!e.raise&&!e.steady).map(e=>({kind:e.kind||'own',name:e.name})),...raw.marks[i][run].map(k=>({kind:k,name:''}))].filter((x,j,a)=>a.findIndex(y=>y.kind===x.kind&&y.name===x.name)===j)}))}
  })
 })
 const samples=computed(()=>sampleRuns.value.map(r=>r.totals))
 // ---- picture view: icons instead of paragraphs ----
 const KIND={tax:{icon:'🧾',label:'交税'},move:{icon:'🏠',label:'搬家'},bonus:{icon:'🧧',label:'花红'},raise:{icon:'📈',label:'加薪'},jobless:{icon:'💤',label:'待业'},own:{icon:'🛍️',label:'我的开销'}}
+const OWN_ICONS=[[/旅|机票|航班|出游|度假/,'✈️'],[/学费|考试|培训|课程|考研|雅思|托福|留学/,'🎓'],[/医|药|牙|体检|看病/,'🩺'],[/结婚|婚|戒指/,'💍'],[/车|驾|油费|保养/,'🚗'],[/手机|电脑|平板|相机|数码/,'📱'],[/装修|家具|家电|沙发|床/,'🛋️'],[/租|押金|房/,'🏠'],[/礼|红包|份子|生日/,'🎁'],[/保险|社保|公积金/,'🛡️'],[/宠物|猫|狗/,'🐾'],[/收入|兼职|副业|稿费|退税|奖/,'💰']]
+function iconOf(it){if(it.kind!=='own')return KIND[it.kind]?.icon||'•';for(const [re,ic] of OWN_ICONS)if(re.test(it.name))return ic;return KIND.own.icon}
+function labelOf(it){return it.kind==='own'&&it.name?it.name:(KIND[it.kind]?.label||'')}
+// What the person wants to see: every kind of event, and their own markers, can be switched off or added.
+// Kept in this browser only (try/catch: storage can be unavailable).
+const PREF_KEY='lifebridge.theatre.v1'
+function loadPref(){try{return JSON.parse(localStorage.getItem(PREF_KEY)||'{}')}catch{return {}}}
+const pref0=loadPref()
+const hiddenKinds=ref(Array.isArray(pref0.hidden)?pref0.hidden:[])
+const theatreOff=ref(!!pref0.off)
+function savePref(){try{localStorage.setItem(PREF_KEY,JSON.stringify({hidden:hiddenKinds.value,off:theatreOff.value}))}catch{}}
+function toggleKind(k){hiddenKinds.value=hiddenKinds.value.includes(k)?hiddenKinds.value.filter(x=>x!==k):[...hiddenKinds.value,k];savePref()}
+function toggleTheatre(){theatreOff.value=!theatreOff.value;savePref()}
+// Habits (shopping, top-ups, investing, side income, writing, songs…) go into the real ledger, so they change the simulated money.
+const showHabitForm=ref(false)
+const draft=reactive({kind:'expense',name:'',amount:1000,freq:'monthly',month:new Date().getMonth()+1})
+const FREQ_LIST=Object.entries(FREQUENCIES).map(([k,v])=>({k,label:v.label}))
+function usePreset(p){draft.kind=p.kind;draft.name=p.name;draft.amount=p.amount;draft.freq=p.freq;if(p.month)draft.month=p.month}
+const draftOk=computed(()=>draft.name.trim().length>0&&Number(draft.amount)>0&&Number(draft.amount)<=1e8)
+function addHabit(){if(!draftOk.value)return;const item={name:draft.name.trim().slice(0,20),kind:draft.kind,amount:Math.round(Number(draft.amount)),freq:draft.freq,paths:['hk','sz','cross']};if(draft.freq!=='monthly')item.month=Number(draft.month);emit('add-item',item);draft.name=''}
+const myItems=computed(()=>(props.context?.items||[]).map((it,i)=>({...it,i,icon:iconOf({kind:'own',name:it.name}),times:FREQUENCIES[it.freq]?.label||''})))
+function visibleItems(m){return m.items.filter(it=>!hiddenKinds.value.includes(it.kind)).map(it=>({icon:iconOf(it),label:labelOf(it),k:it.kind}))}
 const pickYear=ref(0)
 const year=computed(()=>sampleRuns.value[pickYear.value])
 const budget=computed(()=>props.result?.monthly||0)
-function moodOf(m){const k=m.kinds.includes('jobless')?'😟':m.net<0?'😰':m.net>=budget.value*1.3&&budget.value>0?'🥳':m.net>=budget.value*.6?'🙂':'😐';return k}
+function barH(m){const b=budget.value||1;return Math.max(6,Math.min(100,Math.round(m.net/(b*1.6)*100)))}
 function tone(m){return m.kinds.includes('jobless')||m.net<0?'bad':m.net>=budget.value*1.3?'great':'ok'}
 const shortMoney=v=>(v<0?'−':'+')+(Math.abs(v)>=10000?(Math.abs(v)/10000).toFixed(1)+'万':Math.round(Math.abs(v)/100)/10+'k')
 const yearSummary=computed(()=>{
@@ -108,9 +131,14 @@ const yearLabel=m=>m+'月'
         </svg>
         <div class="cf-legend"><span>━ 一般情况</span><span class="cf-optimistic">┄ 顺利</span><span class="cf-conservative">┄ 不太顺</span><span class="cf-flat-key">┄ 只看预算的直线</span><span class="cf-sample-key">─ 随机抽的三种一年</span> <button type="button" class="secondary cf-redraw" @click="sampleSet++">再抽三种</button></div>
         <section v-if="year" class="cf-theatre" aria-label="一年小剧场">
-          <div class="cf-theatre-head"><h4>🎬 一年小剧场</h4><div class="cf-years" role="tablist"><button v-for="n in 3" :key="n" type="button" role="tab" :aria-selected="pickYear===n-1" :class="'y'+(n-1)" @click="pickYear=n-1">第 {{n}} 种一年</button></div></div>
-          <ol class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="'t-'+tone(m)"><span class="cf-m-label">{{m.cal}}月</span><span class="cf-face" aria-hidden="true">{{moodOf(m)}}</span><span class="cf-m-icons"><i v-for="k in m.kinds" :key="k" :title="KIND[k].label">{{KIND[k].icon}}</i></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol>
-          <div v-if="yearSummary" class="cf-end"><span>🏁 年底共存 <b>{{money(yearSummary.end)}}</b></span><span>📉 最低点 <b>{{money(yearSummary.low.v)}}</b>（{{yearSummary.low.m}}月）</span><span v-if="yearSummary.jobless">😴 待业 <b>{{yearSummary.jobless}}</b> 个月</span></div>
+          <div class="cf-theatre-head"><h4>🎬 一年小剧场</h4><div class="cf-years" role="tablist"><button v-for="n in 3" :key="n" type="button" role="tab" :aria-selected="pickYear===n-1" :class="'y'+(n-1)" @click="pickYear=n-1">第 {{n}} 种一年</button></div><button type="button" class="secondary cf-hide" @click="toggleTheatre">{{theatreOff?'展开':'收起'}}</button></div>
+          <template v-if="!theatreOff">
+          <div class="cf-filter" aria-label="想看哪些事件"><span>显示：</span><button v-for="(v,k) in KIND" :key="k" type="button" :class="{off:hiddenKinds.includes(k)}" :aria-pressed="!hiddenKinds.includes(k)" @click="toggleKind(k)">{{v.icon}} {{v.label}}</button><button type="button" class="cf-add" @click="showHabitForm=!showHabitForm">＋ 加我的习惯 / 收入</button></div>
+          <form v-if="showHabitForm" class="cf-mark-form" @submit.prevent="addHabit"><div class="cf-presets"><button v-for="p in PRESETS" :key="p.name" type="button" :class="p.kind" @click="usePreset(p)">{{iconOf({kind:'own',name:p.name})}} {{p.name}}</button></div><select v-model="draft.kind" aria-label="花钱还是进账"><option value="expense">花钱</option><option value="income">进账</option></select><input v-model="draft.name" maxlength="20" placeholder="比如：购物 / 写歌收入" aria-label="名称"><label class="cf-amt">¥<input v-model.number="draft.amount" type="number" min="1" step="100" aria-label="金额（元）"></label><select v-model="draft.freq" aria-label="多久一次"><option v-for="f in FREQ_LIST" :key="f.k" :value="f.k">{{f.label}}</option></select><select v-if="draft.freq!=='monthly'" v-model.number="draft.month" aria-label="哪个月"><option v-for="n in 12" :key="n" :value="n">{{n}} 月</option></select><button class="primary" type="submit" :disabled="!draftOk">加进模拟</button><small>金额按人民币算，三条路都会带上，会真的改变这一年存下的钱。</small></form>
+          <ul v-if="myItems.length" class="cf-my-marks" aria-label="我的习惯和收入"><li v-for="it in myItems" :key="it.i" :class="it.kind">{{it.icon}} {{it.name}} {{it.kind==='income'?'+':'−'}}{{it.amount}} · {{it.times}} <button type="button" :aria-label="'删除 '+it.name" @click="emit('remove-item',it.i)">×</button></li></ul>
+          <ol class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="'t-'+tone(m)"><span class="cf-m-label">{{m.cal}}月</span><span class="cf-m-icons"><i v-for="(it,n) in visibleItems(m)" :key="n" :title="it.label" :class="'k-'+it.k">{{it.icon}}<em>{{it.label}}</em></i><i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i></span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol>
+          <div v-if="yearSummary" class="cf-end"><span>🏁 年底共存 <b>{{money(yearSummary.end)}}</b></span><span>📉 最低点 <b>{{money(yearSummary.low.v)}}</b>（{{yearSummary.low.m}}月）</span><span v-if="yearSummary.jobless">💤 待业 <b>{{yearSummary.jobless}}</b> 个月</span></div>
+          </template>
         </section>
         <div v-if="simFocus" class="cf-month-panel">
           <div class="cf-month-head"><strong>{{yearLabel(simFocus.cal)}}</strong><label>看哪个月 <select v-model.number="simMonth"><option v-for="r in sim" :key="r.month" :value="r.month">{{yearLabel(r.cal)}}</option></select></label></div>
@@ -184,7 +212,7 @@ const yearLabel=m=>m+'月'
 .cf-months{list-style:none;margin:12px 0 8px;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .cf-months li{display:grid;justify-items:center;gap:2px;padding:8px 4px 6px;border:2px solid var(--line,#d8dfd8);border-radius:12px;background:var(--surface,#fff);text-align:center;transition:transform .15s}.cf-months li:hover{transform:translateY(-3px) rotate(-1deg)}
 .cf-months .t-great{background:rgba(67,133,104,.16);border-color:#438568}.cf-months .t-bad{background:rgba(185,75,64,.12);border-color:#b94b40}
-.cf-m-label{font-size:11px;color:var(--muted)}.cf-face{font-size:28px;line-height:1.1}.cf-m-icons{display:flex;gap:2px;min-height:20px;font-size:15px}.cf-m-icons i{font-style:normal}.cf-m-net{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
+.cf-m-label{font-size:11px;color:var(--muted)}.cf-m-icons{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:44px;font-size:24px;line-height:1.1}.cf-m-icons i{font-style:normal;display:flex;flex-direction:column;align-items:center}.cf-m-icons em{font-style:normal;font-size:10px;color:var(--muted);max-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cf-calm{color:var(--muted);font-size:20px}.cf-m-bar{display:flex;align-items:flex-end;width:100%;height:22px;border-bottom:2px solid var(--line,#d8dfd8)}.cf-m-bar b{display:block;width:60%;margin:0 auto;border-radius:4px 4px 0 0;background:#8fb59f}.t-great .cf-m-bar b{background:#438568}.t-bad .cf-m-bar b{background:#c8786f}.cf-filter{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 0;font-size:12px}.cf-filter button{padding:3px 10px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);cursor:pointer;font-size:12px}.cf-filter button.off{opacity:.45;text-decoration:line-through}.cf-filter .cf-add{border-style:dashed}.cf-mark-form{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}.cf-mark-form small{flex-basis:100%;color:var(--muted)}.cf-my-marks{list-style:none;display:flex;gap:6px;flex-wrap:wrap;padding:0;margin:8px 0 0;font-size:12px}.cf-my-marks li{padding:2px 8px;border:2px dashed var(--line,#d8dfd8);border-radius:99px}.cf-my-marks button{border:0;background:none;cursor:pointer;color:var(--muted)}.cf-presets{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%}.cf-presets button{padding:3px 10px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);cursor:pointer;font-size:12px}.cf-presets .income{border-color:#438568}.cf-amt{display:flex;align-items:center;gap:2px}.cf-amt input{width:90px}.cf-my-marks .income{border-color:#438568}.cf-hide{padding:4px 12px;font-size:12px}.cf-m-net{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums}
 .cf-end{display:flex;gap:14px;flex-wrap:wrap;font-size:13px}.cf-end b{font-variant-numeric:tabular-nums}
 .cf-years .y0[aria-selected=true]{background:#b4691f;border-color:#b4691f}
 @media(max-width:560px){.cf-months{grid-template-columns:repeat(4,minmax(0,1fr))}}

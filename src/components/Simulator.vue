@@ -4,7 +4,7 @@ import CashFlow from './CashFlow.vue';
 import CareerSelect from './CareerSelect.vue';
 import ZhihuBudget from './ZhihuBudget.vue';
 import {estimateDeductions} from '../tax.mjs';
-import {loadLedger,saveLedger,monthlyAverage} from '../ledger.mjs';
+import {loadLedger,saveLedger,monthlyAverage,validItem} from '../ledger.mjs';
 const emit=defineEmits(['result','save-about','save-preferences']);const props=defineProps({answers:{type:Array,default:()=>[]},personalProfile:Object,stages:Array,goals:Array,savingProfile:Boolean,profileMessage:String,preferenceMessage:String,owner:{type:String,default:''}});
 const stage=ref(''),goal=ref(''),career=ref(''),targetCareer=ref('');
 const profile=computed(()=>({career:props.personalProfile?.career ?? props.answers[0],stage:props.personalProfile?.stage ?? '',goal:props.answers[3]}));
@@ -15,6 +15,9 @@ watch(()=>props.personalProfile?.targetCareer,value=>{targetCareer.value=value??
 const paths=reactive([{id:'hk',name:'留港工作生活',sub:'香港工作 · 香港居住',currency:'HKD',salary:25000,rent:9000,other:5500,deductions:1800,travel:600,rate:.92,minutes:60},{id:'sz',name:'深圳工作生活',sub:'深圳工作 · 深圳居住',currency:'RMB',salary:18000,rent:3500,other:4000,deductions:1800,travel:400,rate:1,minutes:50},{id:'cross',name:'跨境通勤',sub:'香港工作 · 深圳居住',currency:'HKD',salary:25000,other:4800,deductions:1800,travel:2400,rate:.92,minutes:180}]);const keys={salary:'月薪',rent:'月租',other:'其他月支出',deductions:'税费及扣款',travel:'月通勤费用',rate:'汇率 RMB / 本币',minutes:'每日往返分钟'};const rows=ref([]),error=ref(''),busy=ref(false),dirty=ref(true);const leaders=computed(()=>rows.value.filter(r=>r.score===Math.max(...rows.value.map(row=>row.score))));
 const balanceBarFullWidth=30000;
 const calculatedPaths=ref([]);
+const YEAR_KEY='lifebridge.yearsim.hidden'
+const yearHidden=ref(false);try{yearHidden.value=localStorage.getItem(YEAR_KEY)==='1'}catch{}
+function toggleYearSim(){yearHidden.value=!yearHidden.value;try{localStorage.setItem(YEAR_KEY,yearHidden.value?'1':'0')}catch{}}
 const personal=props.personalProfile;
 const currentId={'香港/香港':'hk','深圳/深圳':'sz','香港/深圳':'cross'}[[personal?.work,personal?.home].join('/')];
 const usdRate=7.2; // Budget assumption in RMB per USD.
@@ -195,6 +198,8 @@ const controlText=(control,value)=>control.key==='rent'
 // "我的账本": the user's own extra items, shared by the comparison, the 12-month view and the goal.
 const ledgerOwner=computed(()=>props.owner||'');
 const ledger=reactive(loadLedger(ledgerOwner.value));
+function addLedgerItem(item){if(validItem(item)&&ledger.length<60)ledger.push(item)}
+function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
 watch(ledger,()=>saveLedger(ledgerOwner.value,ledger),{deep:true});
 // switching account in the same browser must not show someone else's ledger
 watch(ledgerOwner,owner=>{ledger.splice(0,ledger.length,...loadLedger(owner))});
@@ -429,10 +434,14 @@ defineExpose({applyDecisionSuggestion});
 </div>
 <p v-else-if="!error" class="note" role="status">正在算你的预算…</p>
 <section v-if="rows.length" id="year-sim" class="year-sim" aria-label="未来一年模拟">
+  <div class="year-sim-bar"><h3>🎲 未来一年模拟</h3><button type="button" class="secondary" @click="toggleYearSim">{{yearHidden?'显示这个模块':'隐藏这个模块'}}</button></div>
+  <template v-if="!yearHidden">
   <div class="year-tabs" role="tablist" aria-label="选一条路看这一年"><button v-for="r in orderedRows" :key="r.id" type="button" role="tab" :aria-selected="detailId===r.id" :disabled="dirty||busy" @click="detailId=r.id">{{r.name}}<small v-if="r.id===currentId">现状</small></button></div>
-  <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error"/>
+  <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem"/>
+  </template>
 </section>
 <p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>我的账本 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :paths="calculatedPaths" :ledger="ledger" :contexts="ledgerContexts"/></details></div>
 
 </section></template>
-<style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:11px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}</style>
+<style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:11px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}.year-sim-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.year-sim-bar h3{margin:0;font-size:17px}
+</style>

@@ -11,7 +11,13 @@ export const PRESETS = [
   { name: '给家里钱', kind: 'expense', amount: 1000, freq: 'monthly' },
   { name: '换手机电脑', kind: 'expense', amount: 6000, freq: 'once', month: 9 },
   { name: '考证报班', kind: 'expense', amount: 5000, freq: 'once', month: 3 },
-  { name: '兼职收入', kind: 'income', amount: 1000, freq: 'monthly' }
+  { name: '兼职收入', kind: 'income', amount: 1000, freq: 'monthly' },
+  { name: '购物', kind: 'expense', amount: 1000, freq: 'monthly' },
+  { name: '游戏充值', kind: 'expense', amount: 300, freq: 'monthly' },
+  { name: '会员订阅', kind: 'expense', amount: 150, freq: 'monthly' },
+  { name: '定投理财', kind: 'expense', amount: 1000, freq: 'monthly' },
+  { name: '写作稿费', kind: 'income', amount: 800, freq: 'monthly' },
+  { name: '创作收入', kind: 'income', amount: 500, freq: 'monthly' }
 ];
 
 export function validItem(item) {
