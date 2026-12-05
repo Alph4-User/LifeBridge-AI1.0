@@ -30,7 +30,7 @@ const questions=[
 ]
 const answers=ref(Array(5).fill('')),profile=ref(null)
 const aboutMessage=ref(''), preferenceMessage=ref('')
-const email=ref(''),password=ref(''),confirmPassword=ref(''),account=ref(''),mode=ref('login'),message=ref(''),messageOk=ref(false),busy=ref(true),resetToken=ref('')
+const email=ref(''),password=ref(''),confirmPassword=ref(''),account=ref(''),mode=ref('login'),message=ref(''),messageOk=ref(false),busy=ref(true),resetCode=ref(''),cooldown=ref(0)
 function documentFocusTab(){ document.querySelector('.auth-modes [aria-selected=true]')?.focus() }
 function switchAuthMode(next) {
   if (mode.value === next) return
@@ -52,7 +52,6 @@ function enter(data,animate=false){
 }
 onMounted(async()=>{
   if(demo){busy.value=false;return}
-  const rt=new URLSearchParams(location.search).get('reset');if(rt&&/^[a-f0-9]{64}$/.test(rt)){resetToken.value=rt;mode.value='reset'}
   try{enter(await api('/api/account/session'))}catch{message.value='暂时连不上账号服务，请稍后再试'}finally{busy.value=false}
 })
 async function authenticate(){
@@ -65,15 +64,18 @@ async function authenticate(){
   }catch(e){message.value=e.message}finally{busy.value=false}
 }
 function openForgot(){mode.value='forgot';message.value='';messageOk.value=false;password.value=confirmPassword.value=''}
-function backToLogin(){resetToken.value='';if(location.search.includes('reset='))history.replaceState(null,'',location.pathname);mode.value='login';password.value=confirmPassword.value=''}
+let cooldownTimer=0
+function startCooldown(){cooldown.value=60;clearInterval(cooldownTimer);cooldownTimer=setInterval(()=>{if(--cooldown.value<=0)clearInterval(cooldownTimer)},1000)}
+function backToLogin(){resetCode.value='';mode.value='login';password.value=confirmPassword.value=''}
 async function sendForgot(){
   busy.value=true;message.value='';messageOk.value=false
-  try{const r=await api('/api/account/forgot',{email:email.value});message.value=r.message||'已发送';messageOk.value=true}catch(e){message.value=e.message}finally{busy.value=false}
+  try{const r=await api('/api/account/forgot',{email:email.value});message.value=r.message||'验证码已发送，10 分钟内有效';messageOk.value=true;mode.value='reset';resetCode.value='';startCooldown()}catch(e){message.value=e.message}finally{busy.value=false}
 }
+async function resendCode(){if(cooldown.value>0||busy.value)return;await sendForgot()}
 async function submitReset(){
   if(password.value!==confirmPassword.value){message.value='两次输入的密码不一致';messageOk.value=false;return}
   busy.value=true;message.value='';messageOk.value=false
-  try{const r=await api('/api/account/reset',{token:resetToken.value,password:password.value,confirmPassword:confirmPassword.value});history.replaceState(null,'',location.pathname);resetToken.value='';password.value=confirmPassword.value='';mode.value='login';message.value=r.message||'密码已重置';messageOk.value=true}catch(e){message.value=e.message}finally{busy.value=false}
+  try{const r=await api('/api/account/reset',{email:email.value,code:resetCode.value,password:password.value,confirmPassword:confirmPassword.value});resetCode.value='';password.value=confirmPassword.value='';mode.value='login';message.value=r.message||'密码已重置，请用新密码登录';messageOk.value=true}catch(e){message.value=e.message}finally{busy.value=false}
 }
 async function tryGuest(){
   busy.value=true;message.value=''
@@ -243,8 +245,8 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
       <button id="register-tab" role="tab" aria-controls="auth-panel" type="button" :aria-selected="mode==='register'" :tabindex="mode==='register'?0:-1" :disabled="busy" @click="switchAuthMode('register')">注册</button>
     </div>
     <p v-if="message" :class="{error:!demo&&!messageOk,ok:messageOk}" role="status">{{message}}</p>
-<form v-if="mode==='forgot'" class="auth-reset" @submit.prevent="sendForgot"><h3>忘记密码</h3><p class="hint">输入注册时用的邮箱，我们会发一封重置密码的邮件。</p><label>邮箱<input type="email" placeholder="you@example.com" autocomplete="email" v-model.trim="email" required></label><div class="toolbar"><button class="primary" :disabled="busy">发送重置邮件</button><button class="secondary" type="button" :disabled="busy" @click="backToLogin">返回登录</button></div></form>
-<form v-else-if="mode==='reset'" class="auth-reset" @submit.prevent="submitReset"><h3>设置新密码</h3><label>新密码<input type="password" placeholder="至少 8 位" autocomplete="new-password" v-model="password" minlength="8" maxlength="128" required></label><label>确认新密码<input type="password" placeholder="请再次输入" autocomplete="new-password" v-model="confirmPassword" minlength="8" maxlength="128" required></label><div class="toolbar"><button class="primary" :disabled="busy||password.length<8||password!==confirmPassword">重置密码</button><button class="secondary" type="button" :disabled="busy" @click="backToLogin">返回登录</button></div></form>
+<form v-if="mode==='forgot'" class="auth-reset" @submit.prevent="sendForgot"><h3>忘记密码</h3><p class="hint">输入注册时用的邮箱，我们会发一个 6 位验证码到邮箱。</p><label>邮箱<input type="email" placeholder="you@example.com" autocomplete="email" v-model.trim="email" required></label><div class="toolbar"><button class="primary" :disabled="busy">发送验证码</button><button class="secondary" type="button" :disabled="busy" @click="backToLogin">返回登录</button></div></form>
+<form v-else-if="mode==='reset'" class="auth-reset" @submit.prevent="submitReset"><h3>输入验证码，设置新密码</h3><label>邮箱<input type="email" autocomplete="email" v-model.trim="email" required></label><label>6 位验证码<input type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="邮件里的 6 位数字" autocomplete="one-time-code" v-model.trim="resetCode" required></label><label>新密码<input type="password" placeholder="至少 8 位" autocomplete="new-password" v-model="password" minlength="8" maxlength="128" required></label><label>确认新密码<input type="password" placeholder="请再次输入" autocomplete="new-password" v-model="confirmPassword" minlength="8" maxlength="128" required></label><div class="toolbar"><button class="primary" :disabled="busy||!/^\d{6}$/.test(resetCode)||password.length<8||password!==confirmPassword">重置密码</button><button class="secondary" type="button" :disabled="busy||cooldown>0" @click="resendCode">{{cooldown>0?'重新发送（'+cooldown+'s）':'重新发送验证码'}}</button><button class="secondary" type="button" :disabled="busy" @click="backToLogin">返回登录</button></div></form>
 <form v-else id="auth-panel" role="tabpanel" :aria-labelledby="mode==='login'?'login-tab':'register-tab'" @submit.prevent="authenticate">
 <label v-if="demo && mode==='register'">昵称<input v-model.trim="nickname" autocomplete="off" required maxlength="60"></label>
 <div class="field-grid"><label>邮箱<input type="email" placeholder="you@example.com" autocomplete="email" v-model.trim="email" required></label><label>密码<input type="password" placeholder="至少 8 位" v-model="password" :autocomplete="mode==='login'?'current-password':'new-password'" minlength="8" maxlength="128" required></label><label v-if="!demo && mode==='register'" class="confirm-password-field">确认密码<input type="password" v-model="confirmPassword" autocomplete="new-password" minlength="8" maxlength="128" required placeholder="请再次输入密码" :aria-invalid="confirmPassword.length>0 && password!==confirmPassword" aria-describedby="confirm-password-status"><small id="confirm-password-status" aria-live="polite" v-if="confirmPassword.length" :class="password===confirmPassword?'password-match':'password-mismatch'">{{password===confirmPassword?'✓ 两次密码一致':'两次输入的密码不一致'}}</small></label></div>
