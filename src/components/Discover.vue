@@ -7,7 +7,7 @@ import { api } from '../api.js'
 import Relax from './Relax.vue'
 const props=defineProps({ account:String, profile:Object })
 defineEmits(['login'])
-const hot=ref(null), hotError=ref(''), hotBusy=ref(false), bay=ref(false), expanded=ref(false)
+const hot=ref(null), hotError=ref(''), hotBusy=ref(false), bay=ref(false)
 const items=ref([]), more=ref(false), wallBusy=ref(false), wallError=ref(''), notice=ref('')
 const text=ref(''),tag=ref('')
 // Circles group people by situation. The profile picks a starting circle, but nothing is forced.
@@ -56,7 +56,7 @@ async function delComment(row,c){
  catch(e){wallError.value=e.message}finally{wallBusy.value=false}
 }
 const filtered=computed(()=> (hot.value?.items || []).filter(item=>!bay.value || item.bayArea))
-const visible=computed(()=> expanded.value ? filtered.value : filtered.value.slice(0,10))
+const visible=computed(()=>filtered.value)
 function time(value){ return new Date(value).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}) }
 async function loadHot(){
   hotBusy.value=true;hotError.value=''
@@ -152,19 +152,19 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
   </section>
   <section class="panel trends side">
     <div class="heading"><h1>知乎热榜</h1><span v-if="hot" class="hint">{{hot.stale?'上次成功获取':'获取于'}} {{time(hot.updatedAt)}}</span></div>
-    <div class="toolbar"><button v-for="v in [false,true]" :key="String(v)" class="secondary" :aria-pressed="bay===v" @click="bay=v;expanded=false">{{v?'湾区相关':'全站热榜'}}</button></div>
+    <div class="toolbar"><button v-for="v in [false,true]" :key="String(v)" class="secondary" :aria-pressed="bay===v" @click="bay=v">{{v?'湾区相关':'全站热榜'}}</button></div>
     <BuddyNote v-if="hotBusy" compact mood="think" title="桥桥正在取热榜…"/>
     <p v-if="hotError" role="alert">{{hotError}} <button class="secondary" @click="loadHot">重试</button></p>
     <p v-if="hot?.stale" class="hint">这次没刷新成功，先看上次的榜单。</p>
     <p v-if="bay" class="hint">标题或摘要里提到湾区城市的才会显示，数字是在知乎总榜的排名。</p>
-    <ol class="hot-list">
+    <div class="hot-scroll"><ol class="hot-list">
       <li v-for="row in visible" :key="row.rank">
         <span class="rank" :class="{top:row.rank<=3}">{{row.rank}}</span>
         <a :href="row.url" target="_blank" rel="noopener noreferrer">{{row.title}}</a>
       </li>
-    </ol>
+    </ol></div>
     <p v-if="hot && !visible.length">{{bay?'这一期热榜里没有跟湾区有关的话题。':'本期暂无话题。'}}</p>
-    <button v-if="filtered.length>10" class="secondary" @click="expanded=!expanded">{{expanded?'收起榜单':'查看全部 '+filtered.length+' 条'}}</button>
+    <p v-if="filtered.length>8" class="hot-foot">共 {{filtered.length}} 条 · 在框里上下滑动看全部</p>
   </section>
 </div>
 </template>
@@ -183,4 +183,14 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
 .reply-box{display:grid;gap:8px;margin:12px 0 0 14px}.reply-box .primary{justify-self:end}.replying{margin:0;font-size:14.5px;color:var(--muted)}
 .zh-feed{margin:18px 0 4px}.zh-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}.zh-head h3{margin:0}.zh-list{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}.zh-list a{display:grid;gap:6px;height:100%;padding:12px 14px;border:2px solid var(--line,#d8dfd8);border-radius:14px;color:inherit;text-decoration:none;background:var(--surface,#fff);transition:transform .15s,border-color .15s}.zh-list a:hover{transform:translateY(-2px);border-color:#3d7bd9}.zh-tag{justify-self:start;padding:0 8px;border-radius:6px;background:#3d7bd9;color:#fff;font-size:13px;font-weight:700}.zh-list strong{font-size:15.5px;line-height:1.45}.zh-ex{font-size:14px;line-height:1.6;color:var(--muted)}.zh-list small{color:var(--muted);font-size:14px}
 @media(max-width:900px){.forum-page{grid-template-columns:1fr}.side{position:static;order:2}}
+
+/* The hot list is a fixed-size panel that scrolls inside itself, so the page layout never changes. */
+.side{display:flex;flex-direction:column;height:calc(100vh - 32px);max-height:780px;min-height:420px;overflow:hidden}
+.hot-scroll{flex:1;min-height:0;overflow-y:auto;margin:6px -8px 0 0;padding-right:8px;scrollbar-width:thin;scrollbar-color:#9db8a8 transparent;-webkit-mask-image:linear-gradient(#000 calc(100% - 22px),transparent);mask-image:linear-gradient(#000 calc(100% - 22px),transparent)}
+.hot-list{margin:0!important}.hot-list li{align-items:center!important;padding:11px 6px!important;border-radius:10px;transition:background .15s}.hot-list li:hover{background:rgba(67,133,104,.1)}
+.hot-list .rank{flex:none;width:28px;height:28px;display:grid;place-items:center;border-radius:9px;background:rgba(37,72,58,.08);font-size:15px;min-width:0}
+.hot-list .rank.top{background:linear-gradient(135deg,#f4b860,#e0803d);color:#fff}
+.hot-list a{font-size:16px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hot-foot{margin:8px 0 0;font-size:14px;color:var(--muted);text-align:center}
+@media(max-width:900px){.side{height:560px;max-height:none}}
 </style>
