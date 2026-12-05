@@ -7,6 +7,7 @@ import Buddy from './Buddy.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
 import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {showCheer,dayQuote,quoteFor} from '../lib/companion.js'
+import {reflowTasks} from '../lib/reflow.mjs'
 import careerList from '../careers.json'
 const props=defineProps({profile:Object,embedded:Boolean})
 const quoteShift=ref(0),todayQuote=computed(()=>quoteShift.value?quoteFor(Math.floor(Date.now()/86400000)+quoteShift.value):dayQuote())
@@ -34,7 +35,14 @@ const RING=2*Math.PI*52
 const nudge=computed(()=>{const n=plan.value?.tasks.length||0,d=doneCount.value;if(!n)return'';if(d>=n)return'全部完成，太棒了！可以去看看下一步的面试准备。';if(!d)return'先从最上面的「优先做」开始，勾掉第 1 项就有金币。';const left=n-d;return d/n>=.5?'已经过半，再完成 '+left+' 项就通关了！':'好的开始！再完成 1 项，桥桥就多给你鼓一次掌（还剩 '+left+' 项）。'})
 const percent=computed(()=>plan.value?.tasks.length?Math.round(doneCount.value/plan.value.tasks.length*100):0)
 const matching=e=>cityFilter.value==='全部'||e.city===cityFilter.value||e.city==='全部'
-const timelineBase=computed(()=>[...(plan.value?.tasks||[]),...(plan.value?.evidence||[]).filter(e=>e.deadlineCandidate).map(e=>({...e,id:'e:'+e.id,kind:'deadline',detail:e.dateStatus}))].filter(matching).sort((a,b)=>a.date.localeCompare(b.date)))
+// Smart reflow: personal tasks have suggested dates, not fixed ones. Finished tasks gather at "today"; the unfinished ones keep
+// their order but move up into the earliest slots, so finishing something early pulls everything behind it forward.
+// Real recruiting dates (deadline nodes from the evidence) never move.
+const reflow=computed(()=>reflowTasks(plan.value?.tasks,progress.value,plan.value?.settings?.today))
+const movedUp=computed(()=>Object.entries(reflow.value).filter(([,v])=>!v.done&&v.days>0))
+const doneEarly=computed(()=>(plan.value?.tasks||[]).filter(t=>reflow.value[t.id]?.done&&reflow.value[t.id].days>0))
+const reflowNote=computed(()=>!movedUp.value.length||!doneEarly.value.length?'':'你提前做完了「'+doneEarly.value.at(-1).title+'」，桥桥把后面的 '+movedUp.value.length+' 项往前挪了，最多提前 '+Math.max(...movedUp.value.map(([,v])=>v.days))+' 天。')
+const timelineBase=computed(()=>[...(plan.value?.tasks||[]).map(t=>reflow.value[t.id]?{...t,date:reflow.value[t.id].date,origDate:reflow.value[t.id].orig,early:reflow.value[t.id].days,wasDone:!!reflow.value[t.id].done}:t),...(plan.value?.evidence||[]).filter(e=>e.deadlineCandidate).map(e=>({...e,id:'e:'+e.id,kind:'deadline',detail:e.dateStatus}))].filter(matching).sort((a,b)=>a.date.localeCompare(b.date)))
 // The rail adds a "today" node so it is obvious where the user is standing.
 const timeline=computed(()=>{
  const rows=[...timelineBase.value]
@@ -126,6 +134,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
     <div v-if="priority.length" class="ct-card ct-priority"><small>先做这几件事 · {{plan.prioritySource}}</small><h2>近期优先事项</h2><div v-for="t in priority" :key="t.id" class="ct-priority-row"><span>{{t.title}}</span><span>{{t.date}}</span></div></div>
     <div class="ct-card">
      <div class="ct-between"><h2>求职行动日历</h2><span class="ct-muted">{{timeline.length-1}} 个节点 · 左右滑动查看</span></div>
+     <p v-if="reflowNote" class="ct-reflow" role="status"><Buddy mood="cheer" :size="34"/><span>{{reflowNote}}</span></p>
      <div class="ct-chips"><button v-for="c in ['全部',...plan.settings.cities]" :key="c" :aria-pressed="cityFilter===c" @click="cityFilter=c">{{c}}</button></div>
      <div class="ct-rail">
       <button type="button" class="ct-nav" aria-label="往前翻" @click="scrollTrack(-1)">‹</button>
@@ -133,7 +142,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
        <li v-for="t in timeline" :key="t.id" :class="[t.kind==='today'?'is-today':t.kind==='deadline'?'is-candidate':'is-task',{'is-done':progress[t.id]}]" :data-today="t.kind==='today'?'':null">
         <div class="ct-when"><b>{{t.kind==='today'?'今天':fmt(t.date)}}</b><small>{{t.kind==='today'?fmt(t.date):t.date.slice(0,4)}}</small></div>
         <span class="ct-dot" aria-hidden="true">{{progress[t.id]?'✓':''}}</span>
-        <article v-if="t.kind!=='today'"><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘节点':'个人计划'}}</span></div><h3>{{t.title}}</h3><p>{{t.detail}}</p>
+        <article v-if="t.kind!=='today'"><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘节点':'个人计划'}}</span></div><h3>{{t.title}}</h3><p v-if="t.kind==='personal'&&t.early>0" class="ct-moved" :class="{done:t.wasDone}">{{t.wasDone?'✓ 提前 '+t.early+' 天完成':'⏩ 已提前 '+t.early+' 天（原定 '+fmt(t.origDate)+'）'}}</p><p>{{t.detail}}</p>
          <label v-if="t.kind==='personal'" class="ct-check"><input type="checkbox" :checked="!!progress[t.id]" :disabled="busy||saving||dirty" @change="complete(t,$event.target.checked)"> 标记完成</label>
          <template v-else><div v-if="t.keywords?.length" class="ct-kw"><span v-for="k in t.keywords" :key="k">{{k}}</span></div><blockquote>{{t.quote}}</blockquote><a :href="t.url" target="_blank" rel="noopener noreferrer">查看企业原文 ↗</a></template>
         </article>
@@ -238,4 +247,6 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 @keyframes ct-hop{0%,100%{transform:translateY(0)}45%{transform:translateY(-10px) rotate(-6deg)}}
 .ct-stages{list-style:none;margin:0;padding:0}.ct-stages li{position:absolute;top:56px;transform:translateX(-50%);text-align:center;font-size:15.5px;color:#cfe3d2;white-space:nowrap}.ct-stages li:last-child{transform:translateX(-85%)}.ct-stages small{display:block;font-size:14.5px!important;color:inherit}.ct-stages .got{color:#ffd777;font-weight:800}
 @media(prefers-reduced-motion:reduce){.ct-hopper{animation:none}}
+.ct-reflow{display:flex;align-items:center;gap:10px;margin:8px 0 4px;padding:10px 14px;border-radius:14px;background:rgba(255,215,119,.28);border:2px solid #e8c15a;font-size:16px;font-weight:650}
+.ct-moved{display:inline-block;margin:4px 0!important;padding:2px 10px;border-radius:99px;background:rgba(244,184,96,.25);color:#8a4f12;font-size:14px!important;font-weight:700}.ct-moved.done{background:rgba(67,133,104,.18);color:#2d6a50}
 </style>

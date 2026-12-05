@@ -113,3 +113,18 @@ test('stage bonus is paid once per stage and never repeats after unchecking',asy
  assert.equal(again.milestone,null);
  }finally{db.close()}
 });
+test('smart reflow: finished tasks gather at today, the rest move up into earlier slots, deadlines are untouched', async () => {
+  const { reflowTasks } = await import('../src/lib/reflow.mjs');
+  const mk = (id, date) => ({ id, date, kind: 'personal' });
+  const tasks = [mk('a', '2026-12-08'), mk('b', '2026-12-12'), mk('c', '2026-12-20'), mk('d', '2027-01-05'), { id: 'x', date: '2026-12-15', kind: 'deadline' }];
+  const none = reflowTasks(tasks, {}, '2026-12-06');
+  assert.deepEqual(Object.fromEntries(Object.entries(none).map(([k, v]) => [k, v.date])), { a: '2026-12-08', b: '2026-12-12', c: '2026-12-20', d: '2027-01-05' });
+  const r = reflowTasks(tasks, { c: true }, '2026-12-06');
+  assert.equal(r.c.date, '2026-12-06'); assert.equal(r.c.done, true); assert.equal(r.c.days, 14);
+  assert.equal(r.a.date, '2026-12-08'); assert.equal(r.b.date, '2026-12-12');
+  assert.equal(r.d.date, '2026-12-20'); assert.equal(r.d.days, 16, 'the later task moved forward into the slot freed by c');
+  assert.equal(r.x, undefined, 'deadline nodes are not reflowed');
+  const early = reflowTasks(tasks, { a: true }, '2026-12-06');
+  assert.deepEqual(['b', 'c', 'd'].map(k => early[k].date), ['2026-12-08', '2026-12-12', '2026-12-20']);
+  for (const v of Object.values(early)) assert.ok(v.date >= '2026-12-06');
+});
