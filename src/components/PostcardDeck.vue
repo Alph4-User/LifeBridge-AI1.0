@@ -53,6 +53,5 @@ const vScene={mounted:(el,b)=>paint(el,...b.value),updated:(el,b)=>paint(el,...b
       <button @click="remix">⤨ 洗牌</button><button :disabled="reduced" @click="toggle">{{reduced?'手动轮换':playing?'暂停':'自动播放'}}</button>
     </div>
     <p class="pc-remaining">本轮剩余：{{bag.length?bag.map(i=>cards[i].city).join(' → '):'本轮已寄完'}}</p>
-    <small class="pc-credit">参考图署名：imma bunni　像素风景：LifeBridge</small>
   </section>
 </template>
