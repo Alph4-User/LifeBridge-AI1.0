@@ -10,7 +10,7 @@ import {fmt} from '../api.js'
 // One realistic year for a single path. Everything the user can change lives in
 // "我的账本" (Simulator), so this view only shows what that year looks like.
 const props=defineProps({result:Object,busy:Boolean,error:String,context:Object,inline:Boolean})
-const emit=defineEmits(['back','add-item','remove-item'])
+const emit=defineEmits(['back','add-item','remove-item','update-item'])
 const money=value=>(value<0?'−':'')+'¥'+fmt(Math.abs(value))
 const axis=v=>Math.abs(v)>=10000?(v/10000).toLocaleString('zh-CN',{maximumFractionDigits:1})+'万':Math.round(v).toLocaleString('zh-CN')
 
@@ -60,6 +60,18 @@ function savePref(){try{localStorage.setItem(PREF_KEY,JSON.stringify({hidden:hid
 function toggleKind(k){hiddenKinds.value=hiddenKinds.value.includes(k)?hiddenKinds.value.filter(x=>x!==k):[...hiddenKinds.value,k];savePref()}
 function toggleTheatre(){theatreOff.value=!theatreOff.value;savePref()}
 // Habits (shopping, top-ups, investing, side income, writing, songs…) go into the real ledger, so they change the simulated money.
+const monthTrack=ref(null),pickerTrack=ref(null)
+const slide=(el,dir)=>el?.scrollBy({left:dir*Math.max(240,el.clientWidth*.8),behavior:'smooth'})
+const presetItem=p=>(props.context?.items||[]).findIndex(i=>i.name===p.name)
+const presetOn=p=>presetItem(p)>=0
+function togglePreset(p){
+  const at=presetItem(p)
+  if(at>=0){emit('remove-item',at);return}
+  const item={name:p.name,kind:p.kind,amount:p.amount,freq:p.freq,paths:['hk','sz','cross']}
+  if(p.freq!=='monthly')item.month=p.month||new Date().getMonth()+1
+  emit('add-item',item)
+}
+const stepOf=a=>a>=10000?2000:a>=3000?1000:a>=1000?500:100
 const showHabitForm=ref(false)
 const draft=reactive({kind:'expense',name:'',amount:1000,freq:'monthly',month:new Date().getMonth()+1})
 const FREQ_LIST=Object.entries(FREQUENCIES).map(([k,v])=>({k,label:v.label}))
@@ -150,10 +162,13 @@ const yearLabel=m=>m+'月'
         <section v-if="year" class="cf-theatre" aria-label="一年小剧场">
           <div class="cf-theatre-head"><h4>一年小剧场</h4><div class="cf-years" role="tablist"><button v-for="n in 3" :key="n" type="button" role="tab" :aria-selected="pickYear===n-1" :class="'y'+(n-1)" @click="pickYear=n-1">第 {{n}} 种一年</button></div><button type="button" class="secondary cf-hide" @click="toggleTheatre">{{theatreOff?'展开':'收起'}}</button></div>
           <template v-if="!theatreOff">
-          <div class="cf-filter" aria-label="想看哪些事件"><span>显示：</span><button v-for="(v,k) in KIND" :key="k" type="button" :class="{off:hiddenKinds.includes(k)}" :aria-pressed="!hiddenKinds.includes(k)" @click="toggleKind(k)"><EventIcon :name="v.icon" :size="18"/> {{v.label}}</button><button type="button" class="cf-add" @click="showHabitForm=!showHabitForm">＋ 加我的习惯 / 收入</button></div>
-          <form v-if="showHabitForm" class="cf-mark-form" @submit.prevent="addHabit"><div class="cf-presets"><button v-for="p in PRESETS" :key="p.name" type="button" :class="p.kind" @click="usePreset(p)"><EventIcon :name="iconOf({kind:'own',name:p.name})" :size="18"/> {{p.name}}</button></div><select v-model="draft.kind" aria-label="花钱还是进账"><option value="expense">花钱</option><option value="income">进账</option></select><input v-model="draft.name" maxlength="20" placeholder="比如：购物 / 写歌收入" aria-label="名称"><label class="cf-amt">¥<input v-model.number="draft.amount" type="number" min="1" step="100" aria-label="金额（元）"></label><select v-model="draft.freq" aria-label="多久一次"><option v-for="f in FREQ_LIST" :key="f.k" :value="f.k">{{f.label}}</option></select><select v-if="draft.freq!=='monthly'" v-model.number="draft.month" aria-label="哪个月"><option v-for="n in 12" :key="n" :value="n">{{n}} 月</option></select><button class="primary" type="submit" :disabled="!draftOk">加进模拟</button><small>金额按人民币算，三条路都会带上，会真的改变这一年存下的钱。</small></form>
-          <ul v-if="myItems.length" class="cf-my-marks" aria-label="我的习惯和收入"><li v-for="it in myItems" :key="it.i" :class="it.kind"><EventIcon :name="it.icon" :size="18"/> {{it.name}} {{it.kind==='income'?'+':'−'}}{{it.amount}} · {{it.times}} <button type="button" :aria-label="'删除 '+it.name" @click="emit('remove-item',it.i)">×</button></li></ul>
-          <ol class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="'t-'+tone(m)"><span class="cf-m-label">{{m.cal}}月</span><span class="cf-m-icons"><i v-for="(it,n) in visibleItems(m)" :key="n" :title="it.label+(it.amount?'：'+shortMoney(it.amount):'')" :class="'k-'+it.k"><EventIcon :name="it.icon" :size="34"/><em>{{it.label}}</em><u v-if="it.amount" :class="it.amount<0?'neg':'pos'">{{shortMoney(it.amount)}}</u></i><i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i></span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol>
+          <section class="cf-picker" aria-label="加进这一年的事"><div class="cf-picker-head"><b>往这一年里加点你的生活</b><small>左右滑动，点一下就加进去，再点一下就拿掉</small><span class="cf-arrows"><button type="button" aria-label="向左滑" @click="slide(pickerTrack,-1)">‹</button><button type="button" aria-label="向右滑" @click="slide(pickerTrack,1)">›</button></span></div>
+          <ul ref="pickerTrack" class="cf-picker-track"><li v-for="p in PRESETS" :key="p.name"><button type="button" :class="[p.kind,{on:presetOn(p)}]" :aria-pressed="presetOn(p)" @click="togglePreset(p)"><EventIcon :name="iconOf({kind:'own',name:p.name})" :size="46"/><b>{{p.name}}</b><small>{{p.kind==='income'?'+':'−'}}{{p.amount}}{{p.freq==='monthly'?' /月':p.freq==='quarterly'?' /季':' 一次'}}</small><span class="cf-tick" aria-hidden="true">{{presetOn(p)?'✓':'＋'}}</span></button></li><li><button type="button" class="cf-own" @click="showHabitForm=!showHabitForm"><EventIcon name="spark" :size="46"/><b>自己写</b><small>名字、金额都能填</small></button></li></ul>
+          <form v-if="showHabitForm" class="cf-mark-form" @submit.prevent="addHabit"><select v-model="draft.kind" aria-label="花钱还是进账"><option value="expense">花钱</option><option value="income">进账</option></select><input v-model="draft.name" maxlength="20" placeholder="比如：写歌收入 / 健身" aria-label="名称"><label class="cf-amt">¥<input v-model.number="draft.amount" type="number" min="1" step="100" aria-label="金额（元）"></label><select v-model="draft.freq" aria-label="多久一次"><option v-for="f in FREQ_LIST" :key="f.k" :value="f.k">{{f.label}}</option></select><select v-if="draft.freq!=='monthly'" v-model.number="draft.month" aria-label="哪个月"><option v-for="n in 12" :key="n" :value="n">{{n}} 月</option></select><button class="primary" type="submit" :disabled="!draftOk">加进模拟</button></form>
+          <ul v-if="myItems.length" class="cf-my-marks" aria-label="已加进模拟的事"><li v-for="it in myItems" :key="it.i" :class="it.kind"><EventIcon :name="it.icon" :size="26"/><span>{{it.name}}</span><button type="button" class="cf-step" :aria-label="'减少 '+it.name" @click="emit('update-item',it.i,-stepOf(it.amount))">−</button><b>{{it.kind==='income'?'+':'−'}}{{it.amount}}</b><button type="button" class="cf-step" :aria-label="'增加 '+it.name" @click="emit('update-item',it.i,stepOf(it.amount))">＋</button><small>{{it.times}}</small><button type="button" class="cf-x" :aria-label="'删除 '+it.name" @click="emit('remove-item',it.i)">×</button></li></ul></section>
+          <div class="cf-filter" aria-label="想看哪些事件"><span>时间线上显示：</span><button v-for="(v,k) in KIND" :key="k" type="button" :class="{off:hiddenKinds.includes(k)}" :aria-pressed="!hiddenKinds.includes(k)" @click="toggleKind(k)"><EventIcon :name="v.icon" :size="18"/> {{v.label}}</button></div>
+          <div class="cf-track-wrap"><button type="button" class="cf-nav l" aria-label="向前几个月" @click="slide(monthTrack,-1)">‹</button><button type="button" class="cf-nav r" aria-label="向后几个月" @click="slide(monthTrack,1)">›</button>
+          <ol ref="monthTrack" class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="'t-'+tone(m)"><span class="cf-m-label">{{m.cal}}月</span><span class="cf-m-icons"><i v-for="(it,n) in visibleItems(m)" :key="n" :title="it.label+(it.amount?'：'+shortMoney(it.amount):'')" :class="'k-'+it.k"><EventIcon :name="it.icon" :size="34"/><em>{{it.label}}</em><u v-if="it.amount" :class="it.amount<0?'neg':'pos'">{{shortMoney(it.amount)}}</u></i><i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i></span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol></div>
           <div v-if="yearSummary" class="cf-end"><span><EventIcon name="coin" :size="18"/> 年底共存 <b>{{money(yearSummary.end)}}</b></span><span><EventIcon name="tax" :size="18"/> 最低点 <b>{{money(yearSummary.low.v)}}</b>（{{yearSummary.low.m}}月）</span><span v-if="yearSummary.jobless"><EventIcon name="moon" :size="18"/> 待业 <b>{{yearSummary.jobless}}</b> 个月</span></div>
           </template>
         </section>
@@ -270,4 +285,29 @@ const yearLabel=m=>m+'月'
 .cf-presets button{font-size:14px;padding:5px 14px;display:inline-flex;align-items:center;gap:6px}
 .cf-my-marks{font-size:14px}.cf-my-marks li{padding:4px 12px;display:inline-flex;align-items:center;gap:6px}
 @media(max-width:560px){.cf-months{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cf-theatre{padding:14px 12px}}
+
+/* theatre v2: a swipeable strip of big months and a swipeable shelf of things to add */
+.cf-months{display:flex;grid-template-columns:none;gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:8px 4px 16px;margin:6px 0 10px;scrollbar-width:thin}
+.cf-months li{flex:0 0 168px;scroll-snap-align:start;padding:18px 10px 12px;border-radius:22px}
+.cf-m-label{font-size:16px;padding:3px 14px}
+.cf-m-icons{min-height:112px;gap:8px}
+.cf-m-icons .ev-icon{width:60px!important;height:60px!important}.cf-m-icons .ev-icon svg{width:36px;height:36px}
+.cf-m-icons em{font-size:15px;max-width:140px}.cf-m-icons u{font-size:15px}
+.cf-calm{font-size:34px}.cf-m-bar{height:40px}.cf-m-net{font-size:18px;padding:3px 14px}
+.cf-track-wrap{position:relative}
+.cf-nav{position:absolute;top:42%;z-index:2;width:38px;height:38px;border-radius:50%;border:2px solid var(--pc-line,#25483a);background:var(--pc-paper,#fffaf0);font-size:22px;line-height:1;cursor:pointer;box-shadow:2px 2px 0 rgba(37,72,58,.15)}.cf-nav.l{left:-10px}.cf-nav.r{right:-10px}
+.cf-picker{margin:14px 0 6px;padding:14px;border:2px dashed var(--pc-line,#25483a);border-radius:20px;background:linear-gradient(120deg,rgba(255,250,240,.9),rgba(201,159,84,.1))}
+.cf-picker-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}.cf-picker-head b{font-size:17px}.cf-picker-head small{color:var(--muted);font-size:13px;flex:1}
+.cf-arrows{display:flex;gap:6px}.cf-arrows button{width:32px;height:32px;border-radius:50%;border:2px solid var(--pc-line,#25483a);background:var(--surface,#fff);cursor:pointer;font-size:18px;line-height:1}
+.cf-picker-track{list-style:none;margin:0;padding:4px 2px 10px;display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin}
+.cf-picker-track li{flex:0 0 132px;scroll-snap-align:start}
+.cf-picker-track button{position:relative;display:grid;justify-items:center;gap:4px;width:100%;padding:14px 8px 12px;border:2px solid var(--line,#d8dfd8);border-radius:18px;background:var(--surface,#fff);cursor:pointer;box-shadow:0 3px 0 rgba(37,72,58,.1);transition:transform .15s,box-shadow .15s}
+.cf-picker-track button:hover{transform:translateY(-3px);box-shadow:0 8px 14px rgba(37,72,58,.15)}
+.cf-picker-track b{font-size:15px}.cf-picker-track small{font-size:12px;color:var(--muted)}
+.cf-picker-track .income small{color:#2f7d55}.cf-picker-track .expense small{color:#b94b40}
+.cf-picker-track .on{border-color:#438568;background:rgba(67,133,104,.14)}
+.cf-tick{position:absolute;right:8px;top:8px;width:24px;height:24px;display:grid;place-items:center;border-radius:50%;background:rgba(37,72,58,.08);font-size:14px;font-weight:800}.cf-picker-track .on .cf-tick{background:#438568;color:#fff}
+.cf-own{border-style:dashed!important}
+.cf-my-marks li{gap:8px;padding:4px 8px 4px 10px}.cf-my-marks .cf-step,.cf-my-marks .cf-x{width:24px;height:24px;border-radius:50%;background:rgba(37,72,58,.08);color:var(--ink,#25483a);font-size:15px;line-height:1}.cf-my-marks .cf-x{background:rgba(185,75,64,.14);color:#b94b40}.cf-my-marks small{color:var(--muted)}
+@media(max-width:560px){.cf-months li{flex-basis:148px}.cf-nav{display:none}}
 </style>

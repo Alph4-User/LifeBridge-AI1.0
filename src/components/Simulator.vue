@@ -199,6 +199,7 @@ const controlText=(control,value)=>control.key==='rent'
 const ledgerOwner=computed(()=>props.owner||'');
 const ledger=reactive(loadLedger(ledgerOwner.value));
 function addLedgerItem(item){if(validItem(item)&&ledger.length<60)ledger.push(item)}
+function updateLedgerItem(i,delta){const it=ledger[i];if(!it||!Number.isFinite(delta))return;const next=it.amount+delta;if(next>=100&&next<=1e8)it.amount=next}
 function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
 watch(ledger,()=>saveLedger(ledgerOwner.value,ledger),{deep:true});
 // switching account in the same browser must not show someone else's ledger
@@ -437,7 +438,7 @@ defineExpose({applyDecisionSuggestion});
   <div class="year-sim-bar"><h3>🎲 未来一年模拟</h3><button type="button" class="secondary" @click="toggleYearSim">{{yearHidden?'显示这个模块':'隐藏这个模块'}}</button></div>
   <template v-if="!yearHidden">
   <div class="year-tabs" role="tablist" aria-label="选一条路看这一年"><button v-for="r in orderedRows" :key="r.id" type="button" role="tab" :aria-selected="detailId===r.id" :disabled="dirty||busy" @click="detailId=r.id">{{r.name}}<small v-if="r.id===currentId">现状</small></button></div>
-  <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem"/>
+  <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem" @update-item="updateLedgerItem"/>
   </template>
 </section>
 <p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>我的账本 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :paths="calculatedPaths" :ledger="ledger" :contexts="ledgerContexts"/></details></div>
