@@ -70,7 +70,7 @@ onBeforeUnmount(()=>timers.forEach(clearTimeout))
 /* faint dotted "table" so the cards feel like they're lying on something */
 .jr::before{content:"";position:absolute;inset:0;z-index:-1;background-image:radial-gradient(color-mix(in srgb,var(--line) 14%,transparent) 1px,transparent 1px);background-size:22px 22px}
 .jr-content{width:min(1000px,100%);text-align:center}
-.jr-label{margin:0;font-size:14px;letter-spacing:.2em;color:var(--sub)}
+.jr-label{margin:0;font-size:15.5px;letter-spacing:.2em;color:var(--sub)}
 .jr h1{margin:10px 0 clamp(20px,4vw,40px);font-size:clamp(28px,4.4vw,52px);letter-spacing:2px;line-height:1.2}
 .jr-deck{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,2.4vw,28px)}
 .jr-card{position:relative;min-width:0;text-align:left;background:var(--paper);border:3px solid var(--line);border-radius:12px;padding:clamp(8px,1vw,12px);
@@ -91,7 +91,7 @@ onBeforeUnmount(()=>timers.forEach(clearTimeout))
 .has-match.select .chosen,.has-match.exit .chosen{z-index:2;transform:rotate(0) translateY(-10px) scale(1.08)}
 .jr-caption{margin:clamp(20px,4vw,36px) 0 0;color:var(--sub);font-size:clamp(13px,1.4vw,16px)}
 .exit{animation:fade-out .5s ease forwards}
-.jr-skip{position:absolute;top:16px;right:20px;min-height:44px;padding:8px 16px;border:3px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:15px;cursor:pointer;box-shadow:0 3px 0 var(--shadow)}
+.jr-skip{position:absolute;top:16px;right:20px;min-height:44px;padding:8px 16px;border:3px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:16px;cursor:pointer;box-shadow:0 3px 0 var(--shadow)}
 .jr-skip:active{transform:translateY(3px);box-shadow:none}
 .jr-skip:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
 @keyframes deal{from{opacity:0;transform:translateY(60px) rotate(calc(var(--tilt) * -3)) scale(.9)}to{opacity:1;transform:rotate(var(--tilt))}}

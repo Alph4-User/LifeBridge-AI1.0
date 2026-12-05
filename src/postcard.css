@@ -34,7 +34,7 @@
 .pc-deck h2,.pc-deck p{margin:0}
 .pc-deck figcaption span{border:1px dashed var(--pc-line);padding:4px 10px;color:var(--pc-ink)}
 .pc-deck figure>p{margin:8px 0 4px}
-.pc-deck figure>small{font-size:12px}
+.pc-deck figure>small{font-size:14px}
 .pc-controls{margin-top:8px}
 .pc-controls button:hover:enabled{background:var(--pc-selected)}
 @media(max-width:860px){.v3[data-postcard].auth-landing>main{padding:24px max(5vw,16px)}.v3[data-postcard] .auth-spread{grid-template-columns:minmax(0,1fr);max-width:550px;gap:24px;margin:auto}.v3[data-postcard] .auth-copy{max-width:none}}

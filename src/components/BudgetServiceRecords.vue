@@ -53,7 +53,7 @@ onMounted(load)
 .records-header,.record-details{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 16px}
 .records-header{justify-content:space-between}
 .records-header h2{margin:0}
-.records-meta{color:var(--pc-ink,#56685c);font-size:14px}
+.records-meta{color:var(--pc-ink,#56685c);font-size:15.5px}
 .records-error{color:var(--pc-ink,#a33d31);font-weight:600}
 .records-list{list-style:none;padding:0;margin:12px 0 0}
 .records-list li{border-top:1px solid var(--pc-line,#e0e5dc);padding:12px 0;overflow-wrap:anywhere}

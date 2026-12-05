@@ -36,7 +36,7 @@ html, body { overflow-x: clip }
 .auth-copy :is(button,input):focus-visible {outline:3px solid var(--harbour-focus);outline-offset:3px}
 .auth-postcard {margin:0;padding:8px;min-width:0;background:var(--harbour-white);border-radius:12px;box-shadow:var(--harbour-shadow)}
 .auth-postcard img {display:block;width:100%;aspect-ratio:5/3;object-fit:cover;border-radius:6px}
-.auth-postcard figcaption {display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:8px 4px 4px;color:var(--harbour-muted);font-size:12px}
+.auth-postcard figcaption {display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap;padding:8px 4px 4px;color:var(--harbour-muted);font-size:14px}
 @media(max-width:760px){
   .v3.auth-landing > main {padding:28px max(6vw,16px);align-content:center}
   .auth-spread {grid-template-columns:minmax(0,1fr);gap:24px;max-width:530px;margin:auto;width:100%}
@@ -50,8 +50,8 @@ html, body { overflow-x: clip }
 
 .auth-copy button:active:enabled {transform:translateY(1px)}
 .v3.auth-landing .auth-copy input {border-color:var(--harbour-field)!important}
-.auth-reset{display:grid;gap:12px}.auth-reset h3{margin:0}.auth-reset label{display:grid;gap:5px;font-weight:600;font-size:13px}
-.forgot-link{background:none!important;border:0!important;color:var(--harbour-teal,#245c4d)!important;text-decoration:underline;padding:6px 4px!important;font-size:13px;cursor:pointer;min-height:0!important;width:auto!important}
+.auth-reset{display:grid;gap:12px}.auth-reset h3{margin:0}.auth-reset label{display:grid;gap:5px;font-weight:600;font-size:14.5px}
+.forgot-link{background:none!important;border:0!important;color:var(--harbour-teal,#245c4d)!important;text-decoration:underline;padding:6px 4px!important;font-size:14.5px;cursor:pointer;min-height:0!important;width:auto!important}
 .auth-envelope p.ok{color:#2c7a5a;background:rgba(67,133,104,.12);border-radius:10px;padding:8px 12px}
 .forgot-row{margin:8px 0 0;text-align:right}
 /* 我的情况：小方块 */
@@ -61,7 +61,7 @@ html, body { overflow-x: clip }
 .me-tiles li::before{content:"";position:absolute;inset:0 auto 0 0;width:5px;background:var(--tile,#438568)}
 .me-tiles li.wide{grid-column:span 2}
 .me-tiles .me-icon{position:absolute;right:10px;top:8px;font-size:22px;line-height:1;color:var(--tile,#438568);opacity:.35}
-.me-tiles small{font-size:12px;color:var(--muted,#66766a);letter-spacing:.04em}
+.me-tiles small{font-size:14px;color:var(--muted,#66766a);letter-spacing:.04em}
 .me-tiles strong{font-size:clamp(16px,2.2vw,21px);line-height:1.3;overflow-wrap:anywhere;color:var(--ink,#243630)}
 .me-tiles .tone-a{--tile:#438568}.me-tiles .tone-b{--tile:#c99f54}.me-tiles .tone-c{--tile:#6b8fb8}.me-tiles .tone-d{--tile:#b6582e}.me-tiles .tone-e{--tile:#8a6fb0}.me-tiles .tone-f{--tile:#d1a23a}.me-tiles .tone-g{--tile:#4f9aa0}.me-tiles .tone-h{--tile:#7d8f4f}
 @media(max-width:520px){.me-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.me-tiles li.wide{grid-column:span 2}}
@@ -70,8 +70,8 @@ html[data-bay-theme=dusk] .me-tiles strong{color:var(--pc-ink,#e6f0e8)}
 /* 决策页分步导航 */
 .step-nav{position:sticky;top:76px;z-index:15;display:flex;gap:8px;overflow-x:auto;padding:8px 2px;margin:0 0 14px;background:var(--paper,#f4f5ef);scrollbar-width:none}
 .step-nav::-webkit-scrollbar{display:none}
-.step-nav button{flex:none;display:flex;align-items:center;gap:7px;padding:7px 14px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
-.step-nav button b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--pc-accent,#2f6b52);color:#fff;font-size:11px}
+.step-nav button{flex:none;display:flex;align-items:center;gap:7px;padding:7px 14px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);color:inherit;font:inherit;font-size:14.5px;cursor:pointer;white-space:nowrap}
+.step-nav button b{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--pc-accent,#2f6b52);color:#fff;font-size:13px}
 .step-nav button.on,.step-nav button:hover{border-color:var(--pc-accent,#2f6b52)}
 .step-nav button.on{background:rgba(47,107,82,.12)}
 #me,#insight,#next{scroll-margin-top:130px}

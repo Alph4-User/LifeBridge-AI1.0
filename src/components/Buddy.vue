@@ -27,7 +27,7 @@ defineProps({mood:{type:String,default:'happy'},size:{type:Number,default:56},sa
 .buddy-dots{position:absolute;right:-4%;top:-6%;display:flex;gap:3px;padding:4px 7px;border-radius:99px;background:var(--pc-paper,#fffaf0);border:2px solid var(--pc-line,#25483a)}.buddy-dots i{width:5px;height:5px;border-radius:50%;background:var(--pc-line,#25483a);animation:bd-dot 1.2s ease-in-out infinite}.buddy-dots i:nth-child(2){animation-delay:.2s}.buddy-dots i:nth-child(3){animation-delay:.4s}
 .buddy-z{position:absolute;right:-2%;top:-4%;font-weight:800;color:#6a5aa8;font-size:calc(var(--s)*.3);animation:bd-float 2.6s ease-in-out infinite}.buddy-z small{font-size:.7em}
 .buddy-hand{position:absolute;right:-2%;bottom:20%;width:calc(var(--s)*.2);height:calc(var(--s)*.2);border-radius:50%;background:var(--pc-paper,#fffaf0);border:3px solid var(--pc-line,#25483a);transform-origin:20% 100%;animation:bd-wave 1.4s ease-in-out infinite}
-.buddy-say{position:relative;max-width:220px;padding:8px 12px;border:2px solid var(--pc-line,#25483a);border-radius:14px;background:var(--pc-paper,#fffaf0);font-size:13px;line-height:1.5;color:var(--pc-ink,#25483a)}
+.buddy-say{position:relative;max-width:220px;padding:8px 12px;border:2px solid var(--pc-line,#25483a);border-radius:14px;background:var(--pc-paper,#fffaf0);font-size:14.5px;line-height:1.5;color:var(--pc-ink,#25483a)}
 .buddy.row .buddy-say::before{content:"";position:absolute;left:-7px;top:50%;width:10px;height:10px;margin-top:-5px;background:inherit;border-left:2px solid var(--pc-line,#25483a);border-bottom:2px solid var(--pc-line,#25483a);transform:rotate(45deg)}
 @keyframes bd-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes bd-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}

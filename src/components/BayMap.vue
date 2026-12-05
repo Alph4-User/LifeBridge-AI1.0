@@ -42,9 +42,9 @@ onBeforeUnmount(()=>cancelAnimationFrame(raf))
 .bay-map-label.on{font-weight:800;font-size:clamp(11px,1.15vw,14px)}
 .at-r{transform:translate(7px,-50%)}.at-l{transform:translate(calc(-100% - 7px),-50%)}
 .at-t{transform:translate(-50%,calc(-100% - 6px))}.at-b{transform:translate(-50%,7px)}
-.bay-map-sea{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);font-size:11px;letter-spacing:.4em;color:#ffffffb0}
-.bay-map-compass{position:absolute;right:8px;top:8px;font-size:10px;line-height:1.1;text-align:center;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:4px;padding:3px 5px}
-.bay-map figcaption{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--sub)}
+.bay-map-sea{position:absolute;left:50%;bottom:6%;transform:translateX(-50%);font-size:13px;letter-spacing:.4em;color:#ffffffb0}
+.bay-map-compass{position:absolute;right:8px;top:8px;font-size:12px;line-height:1.1;text-align:center;color:var(--ink);background:var(--paper);border:2px solid var(--line);border-radius:4px;padding:3px 5px}
+.bay-map figcaption{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:var(--sub)}
 .bay-map figcaption span{display:inline-flex;align-items:center;gap:6px}
 .bay-map i{display:inline-block;width:10px;height:10px}
 .bay-map .flag{background:linear-gradient(90deg,var(--ink) 0 2px,#d9453f 2px)}

@@ -62,21 +62,21 @@ function reset(){popped.value=0;said.value='';bubbles.value=PRESET.map((t,i)=>({
 .relax{margin-bottom:20px;padding:0;overflow:hidden;background:linear-gradient(120deg,var(--surface,#fff),rgba(107,143,184,.14));border:2px solid var(--line,#d8dfd8)}
 .relax-head{display:flex;align-items:center;gap:14px;width:100%;padding:16px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .relax-face{flex:none;width:52px;height:50px;padding:4px;border:3px solid var(--pc-line,#25483a);border-radius:14px;background:var(--pc-paper,#fffaf0);display:grid;place-items:center}
-.relax-copy{flex:1;display:grid;gap:3px}.relax-copy strong{font-size:17px}.relax-copy small{color:var(--muted);font-size:13px;line-height:1.5}
-.relax-go{padding:7px 16px;border-radius:99px;background:var(--pc-accent,#2f6b52);color:#fff;font-size:13px;white-space:nowrap}
+.relax-copy{flex:1;display:grid;gap:3px}.relax-copy strong{font-size:17px}.relax-copy small{color:var(--muted);font-size:14.5px;line-height:1.5}
+.relax-go{padding:7px 16px;border-radius:99px;background:var(--pc-accent,#2f6b52);color:#fff;font-size:14.5px;white-space:nowrap}
 .relax-head:focus-visible{outline:3px solid var(--accent,#2f6b52);outline-offset:-3px}
 .relax-body{padding:6px 20px 20px;border-top:2px dashed var(--line,#d8dfd8)}
 .relax-tabs{display:flex;gap:8px;margin:12px 0}.relax-tabs button{padding:7px 14px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.relax-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}
 .breath{display:grid;justify-items:center;gap:10px;text-align:center}.orb-wrap{width:190px;height:190px;display:grid;place-items:center}
 .orb{width:130px;height:130px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#fff7e0,#cfe3d8 60%,#9fc4b3);box-shadow:0 0 40px rgba(107,170,150,.45);transition-property:transform;transition-timing-function:ease-in-out}
 .orb-face{width:54px;height:51px;display:grid;place-items:center}
-.cue{margin:0;font-size:20px;font-weight:650;min-height:30px}.hint{margin:0;color:var(--muted);font-size:13px}
+.cue{margin:0;font-size:20px;font-weight:650;min-height:30px}.hint{margin:0;color:var(--muted);font-size:14.5px}
 .field{position:relative;height:210px;margin:8px 0;border-radius:16px;background:linear-gradient(180deg,rgba(107,143,184,.08),rgba(107,143,184,.2));overflow:hidden}
-.bub{position:absolute;width:112px;height:112px;border-radius:50%;display:grid;place-items:center;padding:12px;font:inherit;font-size:13px;line-height:1.3;text-align:center;color:var(--ink,#243630);border:2px solid rgba(107,143,184,.6);background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.95),rgba(190,215,238,.65));cursor:pointer;animation:float 4s ease-in-out infinite;transition:transform .12s}
+.bub{position:absolute;width:112px;height:112px;border-radius:50%;display:grid;place-items:center;padding:12px;font:inherit;font-size:14.5px;line-height:1.3;text-align:center;color:var(--ink,#243630);border:2px solid rgba(107,143,184,.6);background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.95),rgba(190,215,238,.65));cursor:pointer;animation:float 4s ease-in-out infinite;transition:transform .12s}
 .bub:hover:enabled{transform:scale(1.07)}.bub.gone{animation:pop .45s ease-out forwards;pointer-events:none}
 .said{display:flex;align-items:center;gap:10px;margin:8px 0;padding:10px 14px;border-radius:14px;background:var(--surface,#fff);border:2px solid var(--line,#d8dfd8);line-height:1.6}.said-face{flex:none;width:34px;height:32px;display:grid;place-items:center}
 .add{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.add input{flex:1;min-width:180px;padding:8px 11px;border:1px solid var(--line,#d8dfd8);border-radius:10px;font:inherit;background:var(--surface,#fff);color:inherit}
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}@keyframes pop{0%{transform:scale(1);opacity:1}40%{transform:scale(1.35);opacity:.9}100%{transform:scale(1.6);opacity:0}}
 @media(prefers-reduced-motion:reduce){.bub{animation:none}.orb{transition:none}}
-@media(max-width:520px){.relax-go{display:none}.bub{width:92px;height:92px;font-size:12px}}
+@media(max-width:520px){.relax-go{display:none}.bub{width:92px;height:92px;font-size:14px}}
 </style>

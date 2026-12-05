@@ -13,11 +13,11 @@ const options=[['auto','◐','自动'],['day','☀','白天'],['night','☾','�
 </template>
 
 <style scoped>
-.theme-switch{display:inline-flex;gap:2px;padding:3px;border:2px solid currentColor;border-radius:999px;font-size:13px;line-height:1}
+.theme-switch{display:inline-flex;gap:2px;padding:3px;border:2px solid currentColor;border-radius:999px;font-size:14.5px;line-height:1}
 .theme-switch button{display:inline-flex;align-items:center;gap:4px;border:0;background:transparent;color:inherit;font:inherit;padding:6px 10px;border-radius:999px;cursor:pointer;opacity:.75}
 .theme-switch button[aria-checked=true]{background:var(--pc-accent,#2f6b52);color:var(--pc-on,#fffaf0);opacity:1}
 .theme-switch button:focus-visible{outline:3px solid #2f6b52;outline-offset:2px}
-.lb-theme-switch{font-size:12px}
+.lb-theme-switch{font-size:14px}
 @media(max-width:1120px){.lb-theme-switch .ts-label{display:none}}
 @media(max-width:560px){.theme-switch button{padding:6px 8px}}
 </style>

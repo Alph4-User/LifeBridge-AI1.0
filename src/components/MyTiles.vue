@@ -85,11 +85,11 @@ const have=computed(()=>new Set(state.extra.map(x=>x.label)))
 .me-tiles .mt-plus{display:grid;place-items:center;border-style:dashed;background:transparent;box-shadow:none}.me-tiles .mt-plus::before{display:none}
 .mt-plus button{display:grid;place-items:center;gap:2px;width:100%;height:100%;min-height:80px;border:0;background:none;cursor:pointer;color:var(--accent,#438568)}.mt-plus button span{font-size:34px;line-height:1}.mt-plus small{color:inherit}
 .mt-plus:hover{background:rgba(67,133,104,.08)}
-.mt-hidden{margin:8px 0 0;font-size:12px;color:var(--muted,#66766a)}.mt-hidden button{margin:0 6px 0 0;padding:2px 10px;border:2px dashed var(--line,#d8dfd8);border-radius:99px;background:none;cursor:pointer;font-size:12px}
+.mt-hidden{margin:8px 0 0;font-size:14px;color:var(--muted,#66766a)}.mt-hidden button{margin:0 6px 0 0;padding:2px 10px;border:2px dashed var(--line,#d8dfd8);border-radius:99px;background:none;cursor:pointer;font-size:14px}
 .mt-panel{margin-top:12px;padding:14px;border:2px solid var(--line,#d8dfd8);border-radius:16px;background:var(--surface,#fff)}
-.mt-lead,.mt-note,.mt-hint{margin:0 0 8px;font-size:13px;color:var(--muted,#66766a);line-height:1.6}.mt-note{margin:10px 0 0;font-size:12px}
-.mt-group h4{margin:10px 0 6px;font-size:13px}.mt-chips{display:flex;gap:6px;flex-wrap:wrap}
-.mt-chips button,.mt-custom{padding:5px 12px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);cursor:pointer;font-size:13px}
+.mt-lead,.mt-note,.mt-hint{margin:0 0 8px;font-size:14.5px;color:var(--muted,#66766a);line-height:1.6}.mt-note{margin:10px 0 0;font-size:14px}
+.mt-group h4{margin:10px 0 6px;font-size:14.5px}.mt-chips{display:flex;gap:6px;flex-wrap:wrap}
+.mt-chips button,.mt-custom{padding:5px 12px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);cursor:pointer;font-size:14.5px}
 .mt-chips button.on{border-color:var(--accent,#438568);background:rgba(67,133,104,.12)}.mt-chips button.done{opacity:.55}.mt-custom{border-style:dashed}
 .mt-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}.mt-form .mt-hint{flex-basis:100%;margin:0}.mt-form input{flex:1;min-width:150px}
 </style>

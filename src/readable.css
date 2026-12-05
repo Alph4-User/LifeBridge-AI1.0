@@ -1,5 +1,5 @@
 /* Readability layer: loaded last. Bigger type everywhere, floors for the tiny text. */
-@media(min-width:900px){#app{zoom:1.1}}
+@media(min-width:900px){#app{zoom:1.06}}
 body{font-size:16px;line-height:1.7}
 small,.hint,.note,.tag,.status,.currency,.kicker,.crumb,summary,figcaption,
 .ct-muted,.ct-tags span,.ct-card small,.ct-top span,.ct-kicker,.ct-check,.ct a,.ct blockquote,.ct summary,
