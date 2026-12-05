@@ -51,3 +51,9 @@
 }
 
 .lb-bay{flex:0 0 236px;max-width:42vw}.lb-bay svg{display:block;width:100%;height:auto;filter:drop-shadow(3px 3px 0 rgba(22,75,59,.14))}.lb-bay-land{fill:#e4efdd;stroke:var(--lb-green,#164b3b);stroke-width:2}.lb-bay-sea{stroke:rgba(22,75,59,.25);stroke-width:1}.lb-bay-wave{fill:none;stroke:rgba(255,255,255,.8);stroke-width:1.6;stroke-linecap:round}.lb-bay-route{fill:none;stroke:#b6582e;stroke-width:1.8;stroke-dasharray:4 5;stroke-linecap:round;animation:lb-flow 3s linear infinite}.lb-pin circle{fill:var(--lb-green,#164b3b);stroke:#fff;stroke-width:2}.lb-pin.gz circle,.lb-pin.mo circle{fill:#8aa597}.lb-pin text{font-size:13px;font-weight:700;fill:var(--lb-green,#164b3b);paint-order:stroke;stroke:#fffaf0;stroke-width:3}.lb-pin.gz text,.lb-pin.mo text{font-size:11px;font-weight:600;fill:#58705f}@keyframes lb-flow{to{stroke-dashoffset:-18}}@media(prefers-reduced-motion:reduce){.lb-bay-route{animation:none}}@media(max-width:700px){.lb-bay{display:none}}
+
+/* Empty state: the question box sits right under the heading instead of at the very bottom. */
+.lb-empty{flex:0 0 auto!important;justify-content:flex-start!important;padding:4px 0 0!important}
+.lb-follow{margin-top:10px!important;padding-top:6px!important}
+.lb-results{padding-top:14px}
+.lb-studio{gap:8px}

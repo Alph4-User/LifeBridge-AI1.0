@@ -125,3 +125,18 @@ test('抽样出来的具体一年，和阴影带、中位线来自同一批模�
   const ends = new Set(raw.totals[11].map(v => Math.round(v / 1000)));
   assert.ok(ends.size > 20);
 });
+test('multi-year simulation: one year is unchanged, later years keep the raise and repeat taxes but not one-off costs', async () => {
+  const { simulateRuns, simulateYear } = await import('../src/life-sim.mjs');
+  const ctx = { path: 'hk', monthly: 9000, salary: 25000, rent: 8000, living: 5000, hkTax: 600, moving: true, items: [{ name: '学费', kind: 'expense', amount: 30000, freq: 'once', month: 9, paths: ['hk'] }] };
+  const one = simulateYear(ctx, { start: 1 }), three = simulateYear(ctx, { start: 1, years: 3 });
+  assert.equal(one.length, 12); assert.equal(three.length, 36);
+  three.slice(0, 12).forEach((r, i) => assert.ok(Math.abs(r.mid - one[i].mid) <= 3000 + Math.abs(one[i].mid) * .05, 'year 1 stays close when more years are asked for (random streams differ)'));
+  assert.ok(three[35].mid > three[11].mid, 'three years save more than one');
+  const raw = simulateRuns(ctx, { start: 1, years: 3 });
+  const has = (i, k) => raw.typical[i].some(e => e.kind === k);
+  assert.ok(has(0, 'tax') && has(12, 'tax') && has(24, 'tax'));
+  assert.ok(has(0, 'move') && !has(12, 'move'));
+  assert.equal(raw.typical[8].filter(e => e.own).length, 1);
+  assert.equal(raw.typical[20].filter(e => e.own).length, 0);
+  assert.equal(simulateYear(ctx, { start: 1, years: 9 }).length, 36);
+});
