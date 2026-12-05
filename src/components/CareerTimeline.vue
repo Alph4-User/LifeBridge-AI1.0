@@ -29,6 +29,8 @@ async function loadWallet(){try{wallet.value=await request('/api/pet/wallet')}ca
 const inputs=()=>({cities:[...selected.value],industry:industry.value,jobType:jobType.value,season:['校园招聘','暑期实习'].includes(jobType.value)?season.value:'全年',graduation:graduation.value,target:target.value.trim()})
 const dirty=computed(()=>!!plan.value&&JSON.stringify(inputs())!==JSON.stringify(Object.fromEntries(Object.keys(inputs()).map(k=>[k,plan.value.settings[k]]))))
 const doneCount=computed(()=>plan.value?.tasks.filter(t=>progress.value[t.id]).length||0)
+const RING=2*Math.PI*52
+const nudge=computed(()=>{const n=plan.value?.tasks.length||0,d=doneCount.value;if(!n)return'';if(d>=n)return'全部完成，太棒了！可以去看看下一步的面试准备。';if(!d)return'先从最上面的「优先做」开始，勾掉第 1 项就有金币。';const left=n-d;return d/n>=.5?'已经过半，再完成 '+left+' 项就通关了！':'好的开始！再完成 1 项，桥桥就多给你鼓一次掌（还剩 '+left+' 项）。'})
 const percent=computed(()=>plan.value?.tasks.length?Math.round(doneCount.value/plan.value.tasks.length*100):0)
 const matching=e=>cityFilter.value==='全部'||e.city===cityFilter.value||e.city==='全部'
 const timelineBase=computed(()=>[...(plan.value?.tasks||[]),...(plan.value?.evidence||[]).filter(e=>e.deadlineCandidate).map(e=>({...e,id:'e:'+e.id,kind:'deadline',detail:e.dateStatus}))].filter(matching).sort((a,b)=>a.date.localeCompare(b.date)))
@@ -105,10 +107,15 @@ const fmt=date=>date.slice(5).replace('-',' / ')
    <BuddyNote v-if="busy" mood="think" title="桥桥正在帮你找招聘资料" text="分别搜你选的城市的公开资料和网友经验，再排出先做什么。没找到招聘公告，就不会编日期。"/>
    <div v-if="!plan&&!loading&&!busy" class="ct-card ct-empty"><Buddy mood="wave" :size="72"/><h2>下一站去哪，你说了算</h2><p>选好城市和行业，就能生成你的求职计划。也可以先不联网，把简历、面试和要盯的招聘排一排。</p></div>
    <template v-if="plan">
-    <aside class="ct-card ct-warm" aria-label="今日一句"><span class="ct-warm-mark" aria-hidden="true">♡</span><p>{{todayQuote}}</p><button type="button" class="secondary" @click="quoteShift++">换一句</button></aside>
-    <div class="ct-card ct-progress"><div class="ct-reward"><span>成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 {{wallet?.today?.career?.used??"—"}} / 4</span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
-     <div class="ct-between"><div><small>准备任务进度 · 已保存到账户</small><h2>{{doneCount}} / {{plan.tasks.length}} 项完成</h2></div><div class="ct-completion"><strong>{{percent}}%</strong><small>个人任务完成率</small></div></div>
-     <div class="ct-bar" role="progressbar" :aria-valuenow="percent" aria-valuemin="0" aria-valuemax="100"><div :style="{width:percent+'%'}"></div></div>
+    <aside class="ct-card ct-warm" aria-label="今日一句"><button type="button" class="ct-warm-buddy" aria-label="点桥桥，换一句话" title="点我换一句" @click="quoteShift++"><Buddy :mood="quoteShift%2?'happy':'wave'" :size="52"/><span aria-hidden="true">{{['♡','✨','🌱','☕'][quoteShift%4]}}</span></button><p :key="quoteShift">{{todayQuote}}</p></aside>
+    <div class="ct-card ct-progress"><div class="ct-quest">
+      <div class="ct-ring" role="img" :aria-label="'完成率 '+percent+'%'"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" class="rg-bg"/><circle cx="60" cy="60" r="52" class="rg-fg" :stroke-dasharray="RING" :stroke-dashoffset="RING*(1-percent/100)" transform="rotate(-90 60 60)"/></svg><strong>{{percent}}<small>%</small></strong></div>
+      <div class="ct-quest-main"><span class="ct-quest-tag"><EventIcon name="spark" :size="20" bare/> 求职闯关进度 · 自动保存</span>
+       <h2>{{doneCount}} <i>/ {{plan.tasks.length}}</i> 项已完成</h2>
+       <p class="ct-nudge">{{nudge}}</p>
+       <ol class="ct-steps" aria-hidden="true"><li v-for="(t,n) in plan.tasks" :key="t.id" :class="{on:progress[t.id]}"></li></ol></div>
+      <div class="ct-quest-buddy"><Buddy :mood="percent>=100?'cheer':doneCount?'happy':'wave'" :size="84"/></div></div>
+     <div class="ct-reward"><span><EventIcon name="coin" :size="22" bare/> 成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 <b>{{wallet?.today?.career?.used??"—"}} / 4</b></span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
      <p class="ct-muted">{{plan.settings.cities.join(' / ')}} · {{plan.settings.industry}} · {{plan.settings.jobType}}<template v-if="plan.settings.season&&plan.settings.season!=='全年'"> · {{plan.settings.season}}</template> · 生成于 {{plan.settings.today}}</p>
      <p class="ct-muted">{{plan.notice}}</p>
      <div v-if="plan.mode==='live'" class="ct-search-summary" role="status"><div><strong>{{retrieved}}</strong><small>搜到的条数（含重复）</small></div><div><strong>{{matched}}</strong><small>匹配资料</small></div><div><strong>{{references}}</strong><small>待核对参考</small></div></div><p v-if="plan.mode==='live'" class="ct-muted">{{successful}} 组搜索已响应<span v-if="failed"> · 部分服务失败</span>。{{!successful?'搜索没成功，点开看看原因。':!retrieved?'搜索成功了，但没有结果。':!matched?'找到一些资料，但没有完全对得上的，可以看看参考。':'找到了相关资料，招聘日期还是要自己核对。'}}</p>
@@ -211,4 +218,17 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 .ct-ev-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
 .ct-ev-more{margin:14px auto 0;display:block}
 @media(prefers-reduced-motion:reduce){.ct-evc{transition:none}.ct-evc:hover{transform:none}}
+
+/* readable progress banner */
+.ct-progress{padding:0;overflow:hidden;border:0;background:linear-gradient(120deg,#1f5348,#2f6b52 60%,#5b8d5f);color:#fff7e6;box-shadow:0 10px 26px rgba(31,83,72,.25)}
+.ct-quest{display:flex;align-items:center;gap:22px;padding:24px 26px 16px;flex-wrap:wrap}
+.ct-ring{position:relative;width:132px;height:132px;flex:none}.ct-ring svg{width:100%;height:100%}.rg-bg{fill:none;stroke:rgba(255,255,255,.22);stroke-width:12}.rg-fg{fill:none;stroke:#ffd777;stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset .6s}
+.ct-ring strong{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;font-weight:900;color:#fff;line-height:1}.ct-ring strong small{font-size:18px;color:#ffe9b0;margin-left:2px;display:inline}
+.ct-quest-main{flex:1;min-width:240px}.ct-quest-tag{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);padding:5px 14px;border-radius:99px;font-size:15px;font-weight:700;color:#ffe9b0}
+.ct-progress .ct-quest-main h2{font-size:clamp(30px,4vw,42px);margin:10px 0 4px;color:#fff;line-height:1.1}.ct-quest-main h2 i{font-style:normal;font-size:.6em;color:#cfe3d2;font-weight:700}
+.ct-nudge{margin:4px 0 12px;font-size:18px;font-weight:700;color:#fff7e6}
+.ct-steps{list-style:none;margin:0;padding:0;display:flex;gap:6px}.ct-steps li{flex:1;height:12px;max-width:44px;border-radius:99px;background:rgba(255,255,255,.22)}.ct-steps li.on{background:#ffd777;box-shadow:0 0 8px rgba(255,215,119,.7)}
+.ct-progress .ct-reward{margin:0;border-radius:0;background:rgba(0,0,0,.16);color:#fff7e6;font-size:16px;padding:14px 26px}.ct-progress .ct-reward b{color:#ffd777;font-size:18px}.ct-progress .ct-reward p{color:#d8ead9;font-size:14px;margin:0;flex-basis:100%}
+.ct-progress .ct-muted{color:#d8ead9;font-size:14px;margin:0;padding:10px 26px}.ct-progress .ct-muted:last-child{padding-bottom:18px}
+.ct-warm-buddy{position:relative;flex:none;border:0;background:#fff3d6;border-radius:50%;width:68px;height:68px;display:grid;place-items:center;cursor:pointer;transition:transform .2s}.ct-warm-buddy:hover{transform:rotate(-8deg) scale(1.06)}.ct-warm-buddy span{position:absolute;right:-4px;top:-4px;font-size:18px}.ct-warm p{font-size:19px;animation:ctq .4s}@keyframes ctq{from{opacity:0;transform:translateY(4px)}}
 </style>

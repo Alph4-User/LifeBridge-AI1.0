@@ -1,0 +1,14 @@
+/* Readability layer: loaded last. Bigger type everywhere, floors for the tiny text. */
+@media(min-width:900px){#app{zoom:1.1}}
+body{font-size:16px;line-height:1.7}
+small,.hint,.note,.tag,.status,.currency,.kicker,.crumb,summary,figcaption,
+.ct-muted,.ct-tags span,.ct-card small,.ct-top span,.ct-kicker,.ct-check,.ct a,.ct blockquote,.ct summary,
+.cf-picker-head small,.cf-picker-track small,.cf-my-marks small,
+.panel-head>span,.range-label,.source small,.source a,.art-label,.art-footer,
+.navlabel,nav a span,.brand small{font-size:max(14px,1em)!important;letter-spacing:normal}
+label,.field label,.ct-settings label,.ct-chips button,.ct-priority-row,.ct-service,.ct-timeline p,.ct-evidence p,.scenario p,.preference p,.source p,.overview span{font-size:max(15px,1em)!important}
+button,.primary,.secondary{font-size:max(15px,1em)}
+.ct-timeline article h3,.ct-card h3{font-size:18px}
+.ct-date{font-size:16px}
+input:not([type=checkbox]):not([type=range]):not([type=file]),select,textarea{font-size:16px;min-height:44px}
+@media(max-width:899px){body{font-size:16px}}
