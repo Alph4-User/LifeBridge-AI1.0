@@ -313,7 +313,10 @@ async function calculate(){
     pendingFeedback.clear();
   }finally{if(id===requestId&&!disposed)busy.value=false}
 }
-watch([paths,weights,ratings,profile,customOffer,editedSalaries,ledger],()=>{requestId++;dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180)},{deep:true});
+watch([paths,weights,ratings,profile,customOffer,editedSalaries],()=>{requestId++;dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180)},{deep:true})
+// Adding or removing a ledger item only changes the money numbers, so refresh them in the background: the page must not
+// collapse into a "recalculating" state (that made it jump every time someone tapped + on the year theatre).
+watch(ledger,()=>{if(dirty.value||!rows.value.length){requestId++;dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180);return}clearTimeout(timer);timer=setTimeout(calculate,250)},{deep:true});
 onMounted(()=>{
   const a=props.answers;
   const salary={'15,000 以下':13000,'15,000–20,000':17500,'20,000–30,000':25000,'30,000 以上':35000}[a[1]];
@@ -442,7 +445,7 @@ defineExpose({applyDecisionSuggestion});
   <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem" @update-item="updateLedgerItem" @move-item="moveLedgerItem"/>
   </template>
 </section>
-<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>我的账本 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :paths="calculatedPaths" :ledger="ledger" :contexts="ledgerContexts"/></details></div>
+<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts"/></details></div>
 
 </section></template>
 <style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:13px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}.year-sim-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.year-sim-bar h3{margin:0;font-size:17px}
