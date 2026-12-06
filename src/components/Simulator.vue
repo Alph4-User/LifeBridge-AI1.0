@@ -4,7 +4,7 @@ import CashFlow from './CashFlow.vue';
 import CareerSelect from './CareerSelect.vue';
 import ZhihuBudget from './ZhihuBudget.vue';
 import {estimateDeductions} from '../tax.mjs';
-import {loadLedger,saveLedger,monthlyAverage,validItem} from '../ledger.mjs';
+import {loadLedger,saveLedger,monthlyAverage,validItem,moveLedgerEntry} from '../ledger.mjs';
 import {BUDGET_FIELDS,currentPath,sharedPath,pathSalary as budgetSalary,comparisonPaths,defaultBudget,legacyWeight} from '../budget.mjs';
 const emit=defineEmits(['result','save-about','save-preferences','workspace-saved']);const props=defineProps({answers:{type:Array,default:()=>[]},personalProfile:Object,stages:Array,goals:Array,savingProfile:Boolean,profileMessage:String,preferenceMessage:String,owner:{type:String,default:''}});
 const stage=ref(''),goal=ref(''),career=ref(''),targetCareer=ref('');
@@ -207,7 +207,10 @@ function addLedgerItem(item){
   if(validItem(item))ledger.push(item)
 }
 function updateLedgerItem(i,delta){const it=ledger[i];if(!it||!Number.isFinite(delta))return;const next=it.amount+delta;if(next>=100&&next<=1e8)it.amount=next}
-function moveLedgerItem(i,month){const it=ledger[i];if(!it||it.freq==='monthly'||!Number.isInteger(month)||month<1||month>12)return;it.month=month}
+function moveLedgerItem(i,yearMonth){
+  const next=moveLedgerEntry(ledger[i],yearMonth);
+  if(next)ledger.splice(i,1,next);
+}
 function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
 const goalSettings=reactive({name:'',amount:''});
 const syncNote=ref('正在读取账号数据…'),erasing=ref(false),ready=ref(false),syncing=ref(false);
@@ -564,7 +567,7 @@ defineExpose({applyDecisionSuggestion,flushWorkspace});
   <div class="panel-head"><h3>三种生活的账单</h3><span>{{dirty?'预算还在更新，好了以后就能看未来 12 个月':'金额都换算成人民币'}}</span></div>
   <p v-if="current" class="note" aria-live="polite">以{{current.name}}为现状基准，目前每月结余 ¥{{fmt(current.monthly)}}，通勤 {{current.hours.toFixed(1)}} 小时。</p>
   <p v-else-if="personal" class="note" role="status">你现在的工作地和居住地，不在这三条路线里</p>
-  <p v-if="ledger.length" class="hint">已经把你在小剧场里加的 {{ledger.length}} 笔算进去了（按每月平均）。在“未来一年模拟”里加减，这里会跟着变。</p>
+  <p v-if="ledger.length" class="hint">周期条目按月平均计入这张账单。一次性条目在指定年月计入未来模拟。</p>
   <div class="scenario-grid">
     <article v-for="r in orderedRows" :key="r.id" class="panel result" :class="{best:leaders.includes(r)}">
       <div class="panel-head">

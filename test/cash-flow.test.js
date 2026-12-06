@@ -128,16 +128,35 @@ test('抽样出来的具体一年，和阴影带、中位线来自同一批模�
 });
 test('multi-year simulation: one year is unchanged, later years keep the raise and repeat taxes but not one-off costs', async () => {
   const { simulateRuns, simulateYear } = await import('../src/life-sim.mjs');
-  const ctx = { path: 'hk', monthly: 9000, salary: 25000, rent: 8000, living: 5000, hkTax: 600, moving: true, items: [{ name: '学费', kind: 'expense', amount: 30000, freq: 'once', month: 9, paths: ['hk'] }] };
-  const one = simulateYear(ctx, { start: 1 }), three = simulateYear(ctx, { start: 1, years: 3 });
+  const ctx = { path: 'hk', monthly: 9000, salary: 25000, rent: 8000, living: 5000, hkTax: 600, moving: true, items: [{ name: '学费', kind: 'expense', amount: 30000, freq: 'once', yearMonth: '2027-09', paths: ['hk'] }] };
+  const one = simulateYear(ctx, { start: 1, startYear: 2027 }), three = simulateYear(ctx, { start: 1, startYear: 2027, years: 3 });
   assert.equal(one.length, 12); assert.equal(three.length, 36);
   three.slice(0, 12).forEach((r, i) => assert.ok(Math.abs(r.mid - one[i].mid) <= 3000 + Math.abs(one[i].mid) * .05, 'year 1 stays close when more years are asked for (random streams differ)'));
   assert.ok(three[35].mid > three[11].mid, 'three years save more than one');
-  const raw = simulateRuns(ctx, { start: 1, years: 3 });
+  const raw = simulateRuns(ctx, { start: 1, startYear: 2027, years: 3 });
   const has = (i, k) => raw.typical[i].some(e => e.kind === k);
   assert.ok(has(0, 'tax') && has(12, 'tax') && has(24, 'tax'));
   assert.ok(has(0, 'move') && !has(12, 'move'));
   assert.equal(raw.typical[8].filter(e => e.own).length, 1);
   assert.equal(raw.typical[20].filter(e => e.own).length, 0);
-  assert.equal(simulateYear(ctx, { start: 1, years: 9 }).length, 36);
+  assert.equal(simulateYear(ctx, { start: 1, startYear: 2027, years: 9 }).length, 36);
+});
+
+test('月份卡事件保留频率、来源和原金额，同名条目各计一次', async () => {
+  const {simulateRuns} = await import('../src/life-sim.mjs');
+  const {PRESETS, monthPresetItem} = await import('../src/ledger.mjs');
+  const preset = PRESETS.find(item => item.name === '游戏充值');
+  const monthly = {...preset,paths:['cross']};
+  const extra = monthPresetItem([monthly],preset,'cross','2027-08',()=>true);
+  const income = {name:'稿费',kind:'income',amount:450,freq:'once',paths:['cross'],yearMonth:'2027-08'};
+  const runs = simulateRuns({path:'cross',monthly:5000,items:[monthly,extra,income]}, {start:1,startYear:2027,runs:1});
+  const events = i => runs.typical[i].map(e=>[e.name,e.amount,e.freq,e.source]);
+  assert.deepEqual(events(7), [
+    ['游戏充值',-300,'monthly',undefined],
+    ['游戏充值',-300,'once','theatre-month'],
+    ['稿费',450,'once',undefined]
+  ]);
+  assert.deepEqual(events(6), [['游戏充值',-300,'monthly',undefined]]);
+  assert.deepEqual(events(8), events(6));
+  assert.deepEqual(runs.nets.slice(6,9).flat(), [4700,4850,4700]);
 });

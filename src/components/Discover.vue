@@ -123,7 +123,7 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
     <h3>{{currentCircle?currentCircle.name+'里的帖子':'大家在聊'}}</h3>
     <p v-if="wallError" role="alert">{{wallError}} <button class="secondary" :disabled="wallBusy" @click="loadWall()">重新加载</button></p>
     <p v-if="notice" role="status">{{notice}}</p>
-    <BuddyNote v-if="!items.length && !wallError" :mood="wallBusy?'think':'wave'" :title="wallBusy?'桥桥正在翻帖子…':currentCircle?'这个圈子还没有帖子':'这里还很安静'" :text="wallBusy?'':currentCircle?'你来发第一个吧，说说你的情况也行。':'你来说第一句吧，焦虑、迷茫、小开心都可以。'"/>
+    <BuddyNote v-if="!items.length && !wallError" :class="{'wall-empty-note':!wallBusy && !currentCircle}" :mood="wallBusy?'think':'wave'" :title="wallBusy?'桥桥正在翻帖子…':currentCircle?'这个圈子还没有帖子':'这里还很安静'" :text="wallBusy?'':currentCircle?'你来发第一个吧，说说你的情况也行。':'你来说第一句吧，焦虑、迷茫、小开心都可以。'"/>
     <article v-for="row in items" :key="row.id" class="post">
       <header class="post-head"><span class="av" :style="avatarStyle(row.handle)" aria-hidden="true">{{initial(row.handle)}}</span><div><b>{{row.handle}}<span v-if="row.mine" class="op">我</span></b><div class="post-meta"><time :datetime="row.created">{{time(row.created)}}</time><span v-if="row.circle" class="circle-badge">{{circleName(row.circle)}}</span><span v-if="row.tag" class="tag-badge">{{row.tag}}</span></div></div></header>
       <h4 v-if="row.title" class="post-title">{{row.title}}</h4>
@@ -203,4 +203,5 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
 .side{position:relative!important;top:auto!important;height:auto!important;max-height:none!important;min-height:480px;padding:0!important;overflow:hidden}
 .side-in{position:absolute;inset:0;padding:20px;display:flex;flex-direction:column;min-height:0}
 @media(max-width:900px){.side{height:560px!important;min-height:0}}
+:global(html[data-bay-theme="dusk"] .wall-empty-note > div > :is(strong,p)){color:#000}
 </style>

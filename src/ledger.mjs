@@ -20,11 +20,53 @@ export const PRESETS = [
   { name: '创作收入', kind: 'income', amount: 500, freq: 'monthly' }
 ];
 
+export function habitPresetIndex(items, preset) {
+  return items.findIndex(item => item.source === 'theatre-preset' && item.name === preset.name && item.kind === preset.kind);
+}
+
+export function theatrePresetItem(preset, { path, yearMonth } = {}) {
+  const {month, ...item} = preset;
+  if (path) return {...item, freq:'once', paths:[path], yearMonth, source:'theatre-month'};
+  const habit = {...item, paths:[...PATH_IDS], source:'theatre-preset'};
+  if (preset.freq === 'once') return {...habit, yearMonth};
+  return preset.freq === 'monthly' ? habit : {...habit, month:month || new Date().getMonth()+1};
+}
+
+export function moveLedgerEntry(item, yearMonth) {
+  if (!item || item.freq === 'monthly' || !validYearMonth(yearMonth)) return null;
+  const {month, year, ...entry} = item;
+  return item.freq === 'once' ? {...entry, yearMonth} : {...entry, month:Number(yearMonth.slice(5))};
+}
+
+function validYearMonth(value) {
+  return typeof value === 'string' && /^(?!0000)[0-9]{4}-(0[1-9]|1[0-2])$/.test(value) && value.length === 7;
+}
+
+export function habitPresetItem(items, preset, confirm, yearMonth) {
+  const existing = items.filter(item => validItem(item) && item.source === undefined
+    && item.name === preset.name && item.kind === preset.kind && item.freq === preset.freq
+    && PATH_IDS.every(path => item.paths.includes(path)));
+  const total = existing.reduce((sum, item) => sum + item.amount, 0);
+  if (existing.length && !confirm(total, preset.amount)) return null;
+  return theatrePresetItem(preset,{yearMonth});
+}
+
+export function monthPresetItem(items, preset, path, yearMonth, confirm) {
+  const monthly = items.filter(item => item.name === preset.name && item.kind === preset.kind
+    && item.freq === 'monthly' && item.paths.includes(path)).reduce((sum,item)=>sum+item.amount,0);
+  if (monthly && !confirm(monthly, preset.amount)) return null;
+  return theatrePresetItem(preset,{path,yearMonth});
+}
+
 export function validItem(item) {
   return !!item && typeof item.name === 'string' && item.name.trim().length > 0 && item.name.length <= 20
     && (item.kind === 'expense' || item.kind === 'income')
     && Object.hasOwn(FREQUENCIES, item.freq)
     && (item.month === undefined || (Number.isInteger(item.month) && item.month >= 1 && item.month <= 12))
+    && (item.source === undefined || item.source === 'theatre-preset' || (item.source === 'theatre-month' && item.freq === 'once'))
+    && (item.yearMonth === undefined || (item.freq === 'once' && validYearMonth(item.yearMonth)
+      && item.month === undefined && item.year === undefined))
+    && (item.year === undefined || (item.freq === 'once' && Number.isInteger(item.year) && item.year >= 0 && item.year <= 2))
     && Number.isFinite(item.amount) && item.amount > 0 && item.amount <= 1e8
     && Array.isArray(item.paths) && item.paths.length > 0 && item.paths.every(p => PATH_IDS.includes(p));
 }
@@ -46,13 +88,15 @@ export function monthlyAverage(items, pathId) {
 }
 
 // The items that land in a given calendar month (1–12) for one path, signed RMB.
-export function itemsInMonth(items, pathId, cal) {
+export function itemsInMonth(items, pathId, cal, yearMonth) {
   return items.filter(i => validItem(i) && i.paths.includes(pathId)).filter(i => {
+    // Legacy dates lack an anchor. Keep the record, but wait for an explicit date before charging it.
+    if (i.freq === 'once') return i.yearMonth !== undefined && i.yearMonth === yearMonth;
     const start = i.month || 1;
     if (i.freq === 'monthly') return true;
     if (i.freq === 'quarterly') return (cal - start + 12) % 3 === 0;
     return cal === start;
-  }).map(i => ({ name: i.name, amount: i.kind === 'expense' ? -i.amount : i.amount, own: true, steady: i.freq === 'monthly' }));
+  }).map(i => ({ name: i.name, amount: i.kind === 'expense' ? -i.amount : i.amount, own: true, steady: i.freq === 'monthly', freq: i.freq, source: i.source }));
 }
 
 // rows: [{id, yearly}] from the comparison. Returns one summary per path (first year, so a

@@ -6,6 +6,7 @@
 // It is an illustration, not a forecast for any individual.
 
 import {itemsInMonth} from './ledger.mjs';
+import {nextSimulationStart, simulationMonth} from './sim-calendar.mjs';
 import {SIM_PARAMS, assumptionLines} from './sim-params.mjs';
 
 export const ASSUMPTIONS = assumptionLines(SIM_PARAMS);
@@ -39,10 +40,10 @@ function percentile(sorted, p) {
  *   rent    – monthly rent (RMB), used for the moving cost
  *   hkTax   – salaries tax already spread into `monthly` (RMB per month); re-timed to Jan/Apr
  *   moving  – true if the user would have to move to live on this path
- * options: runs, seed, start (first calendar month of the year), params (defaults to SIM_PARAMS)
+ * options: runs, seed, start and startYear (first calendar month and its year), params (defaults to SIM_PARAMS)
  * Returns the raw per-run cumulative and monthly numbers; simulateYear summarises them.
  */
-export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, params = SIM_PARAMS, years = 1 } = {}) {
+export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, startYear = nextSimulationStart().startYear, params = SIM_PARAMS, years = 1 } = {}) {
   if (!ctx || !Number.isFinite(ctx.monthly)) throw new TypeError('Invalid monthly balance');
   const path = ['hk', 'sz', 'cross'].includes(ctx.path) ? ctx.path : 'sz';
   const num = v => Number.isFinite(v) && v > 0 ? v : 0;
@@ -52,7 +53,8 @@ export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, params = SI
   const [spLo, spHi] = params.assumed.spread;
   const spell = Math.max(1, Math.round(params.assumed.spellMonths));
   const Y = Math.min(3, Math.max(1, Math.trunc(Number(years)) || 1)), N = 12 * Y;
-  const months = Array.from({ length: N }, (_, i) => ((start - 1 + i) % 12) + 1);
+  const dates = Array.from({ length: N }, (_, i) => simulationMonth({start, startYear}, i));
+  const months = dates.map(date => date.month);
   const bonusAmount = months => {
     const gross = salary * months;
     if (!hkWork) return gross - szBonusTax(gross);
@@ -62,15 +64,15 @@ export function simulateRuns(ctx, { runs = 400, seed = 7, start = 1, params = SI
   const raiseMonth = hkWork ? 4 : 3;
 
   // What happens in each month of a typical year, for the chart markers and the month panel.
-  const typical = months.map((cal, n) => {
-    const ev = [], i = n % 12, yr = Math.floor(n / 12);
+  const typical = dates.map(({month:cal, yearMonth}, n) => {
+    const ev = [];
     if (ctx.moving && n === 0) ev.push(szRent ? { kind: 'move', name: '搬家：押一付三 + 中介费', amount: -rent * (params.moving.sz + 2) } : { kind: 'move', name: '搬家：押金两个月 + 中介费', amount: -(rent * params.moving.hk) });
     if (ctx.moving && szRent && (n === 1 || n === 2)) ev.push({ name: '已预付，不用交租', amount: rent });
     if (hkTax && cal === 1) ev.push({ kind: 'tax', name: '香港税单', amount: -hkTax * 12 * params.tax.hkFirstInstalment });
     if (hkTax && cal === 4) ev.push({ kind: 'tax', name: '香港税单（第二期）', amount: -hkTax * 12 * (1 - params.tax.hkFirstInstalment) });
     if (salary && cal === 1) ev.push({ kind: 'bonus', name: hkWork ? '年终花红 / 双粮' : '年终奖', amount: bonusAmount(w.bonusMonths), chance: w.bonusShare, bonus: true });
     if (salary && cal === raiseMonth) ev.push({ kind: 'raise', name: '年度调薪', amount: salary * w.raiseMean, chance: w.raiseShare, raise: true });
-    if (Array.isArray(ctx.items)) ev.push(...itemsInMonth(yr ? ctx.items.filter(x => x.freq !== 'once') : ctx.items, path, cal));
+    if (Array.isArray(ctx.items)) ev.push(...itemsInMonth(ctx.items, path, cal, yearMonth));
     return ev;
   });
 
