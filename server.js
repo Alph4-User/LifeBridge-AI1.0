@@ -41,6 +41,14 @@ if(url.pathname.startsWith('/api/pet/')){
  if(url.pathname==='/api/pet/equip')return json(res,200,w.equip(uid,input.item));
  return json(res,404,{error:'未知操作'});
 }
+if(url.pathname==='/api/ledger'||url.pathname==='/api/my-data/erase'){
+ const uid=requireAccount(req).userId,ledgers=require('./lib/ledger-store').store();
+ if(req.method==='GET'&&url.pathname==='/api/ledger')return json(res,200,ledgers.get(uid));
+ if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,405,{error:'请求方式无效'});
+ const input=await readJson(req,24000);
+ if(url.pathname==='/api/my-data/erase')return json(res,200,ledgers.erase(uid));
+ try{return json(res,200,await ledgers.save(uid,input.items))}catch(e){if(e.status===400)throw new SearchError(e.message,400);throw e}
+}
 if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress'){
  const access=require('./lib/accounts').advisorAccess(req);
  if(access.status!==200)return json(res,access.status,{error:access.error});

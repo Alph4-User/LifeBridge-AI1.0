@@ -55,7 +55,8 @@ test('每个模拟参数都有出处，没有出处的必须明说是设定或�
     }
     assert.ok(e.note, e.id + ' needs a plain-language note');
   }
-  assert.ok(SIM_ENTRIES.filter(e => e.status === 'assumed').length <= 2); // keep invented numbers few
+  assert.ok(SIM_ENTRIES.filter(e => e.status === 'assumed').length <= 3); // keep invented numbers few (spell length, spread, and the sample start values)
+  for (const e of SIM_ENTRIES.filter(e => e.status === 'assumed' && !e.path)) assert.ok(e.display, e.id + ' needs text to show');
 });
 
 test('页面上的假设文字由真正使用的数字生成，没有第二套', async () => {

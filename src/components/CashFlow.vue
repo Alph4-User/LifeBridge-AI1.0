@@ -25,7 +25,7 @@ const entries=computed(()=>simState.entries),asOf=computed(()=>simState.asOf),se
 onMounted(loadSimParams)
 const assumptions=computed(()=>assumptionLines(params.value))
 const STATUS={sourced:'公布数据',rule:'规则 / 惯例',assumed:'我们的设定',ref:'仅对照，未用'}
-const valueText=e=>Array.isArray(e.value)?e.value.join('–')+' 倍':/Months$|^hk\.moving$|^sz\.moving$/.test(e.id)?e.value+(e.id.endsWith('moving')?' 个月房租':' 个月'):(e.value*100).toFixed(1).replace(/\.0$/,'')+'%'
+const valueText=e=>e.display?e.display:Array.isArray(e.value)?e.value.join('–')+' 倍':/Months$|^hk\.moving$|^sz\.moving$/.test(e.id)?e.value+(e.id.endsWith('moving')?' 个月房租':' 个月'):(e.value*100).toFixed(1).replace(/\.0$/,'')+'%'
 const checks=ref({}),checking=ref(false),checkError=ref(''),checkedAt=ref('')
 const CHECK={confirmed:'已联网确认',not_found:'没搜到原文',error:'核对失败'}
 async function verifyOnline(){checking.value=true;checkError.value='';try{const r=await fetch('/api/sim-params/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'核对失败');checks.value=Object.fromEntries(d.results.map(x=>[x.id,x]));checkedAt.value=d.checkedAt}catch(e){checkError.value=e.message||'核对失败'}finally{checking.value=false}}

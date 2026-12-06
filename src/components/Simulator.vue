@@ -202,9 +202,40 @@ function addLedgerItem(item){if(validItem(item)&&ledger.length<60)ledger.push(it
 function updateLedgerItem(i,delta){const it=ledger[i];if(!it||!Number.isFinite(delta))return;const next=it.amount+delta;if(next>=100&&next<=1e8)it.amount=next}
 function moveLedgerItem(i,month){const it=ledger[i];if(!it||it.freq==='monthly'||!Number.isInteger(month)||month<1||month>12)return;it.month=month}
 function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
-watch(ledger,()=>saveLedger(ledgerOwner.value,ledger),{deep:true});
+// Signed-in users: the ledger also lives on the server, so it follows the account to other devices.
+// Local copy stays as a fallback; guests without an account only ever use this browser.
+const syncNote=ref(''),erasing=ref(false);let lastSynced='',pushTimer=null,pulled=false;
+const snapshot=()=>JSON.stringify(ledger);
+async function pullLedger(owner){
+  pulled=false;clearTimeout(pushTimer);syncNote.value='';
+  if(!owner)return;
+  try{
+    const r=await api('/api/ledger');
+    if(owner!==ledgerOwner.value)return;
+    const remote=(r.items||[]).filter(validItem);
+    if(remote.length)ledger.splice(0,ledger.length,...remote);
+    else if(ledger.length)await api('/api/ledger',{items:JSON.parse(snapshot())});
+    lastSynced=snapshot();pulled=true;syncNote.value='已保存在你的账号里';
+  }catch{syncNote.value='暂时没连上服务器，先存在这台设备里'}
+}
+function pushLedger(owner){
+  if(!owner||!pulled||snapshot()===lastSynced)return;
+  clearTimeout(pushTimer);
+  pushTimer=setTimeout(async()=>{
+    const body=snapshot();
+    try{await api('/api/ledger',{items:JSON.parse(body)});lastSynced=body;syncNote.value='已保存在你的账号里'}catch{syncNote.value='暂时没连上服务器，先存在这台设备里'}
+  },800);
+}
+async function eraseMyData(){
+  if(!erasing.value){erasing.value=true;setTimeout(()=>{erasing.value=false},6000);return}
+  erasing.value=false;
+  try{await api('/api/my-data/erase',{});ledger.splice(0,ledger.length);lastSynced=snapshot();syncNote.value='已清空：账本和时间线计划都删掉了'}catch{syncNote.value='清空失败，请稍后再试'}
+}
+watch(ledger,()=>{saveLedger(ledgerOwner.value,ledger);pushLedger(ledgerOwner.value)},{deep:true});
 // switching account in the same browser must not show someone else's ledger
-watch(ledgerOwner,owner=>{ledger.splice(0,ledger.length,...loadLedger(owner))});
+watch(ledgerOwner,owner=>{ledger.splice(0,ledger.length,...loadLedger(owner));pullLedger(owner)});
+onMounted(()=>{pullLedger(ledgerOwner.value)});
+onBeforeUnmount(()=>clearTimeout(pushTimer));
 // Ledger items enter the comparison as their monthly average (RMB -> the path's own currency).
 function ledgerFor(p){const {expense,income}=monthlyAverage(ledger,p.id),rate=p.currency==='HKD'?p.rate:1;return {expense:expense/rate,income:income/rate,net:income-expense}}
 function comparisonInput(){
@@ -445,8 +476,9 @@ defineExpose({applyDecisionSuggestion});
   <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem" @update-item="updateLedgerItem" @move-item="moveLedgerItem"/>
   </template>
 </section>
-<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts"/></details></div>
+<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts"/></details><aside v-if="rows.length" class="privacy-note" aria-label="数据说明"><p><b>你填的数据怎么用</b>：工资、房租和“我的账本”只用来画上面的模拟图，不会发给知乎，也不会给别人看。登录后账本保存在你的账号里，换设备也能接着用；没登录只存在这台浏览器里。我们不需要也不会存身份证号、银行卡号这类信息，请不要填。<span v-if="syncNote" class="privacy-sync"> · {{syncNote}}</span></p><button v-if="ledgerOwner" type="button" class="privacy-erase" :class="{ask:erasing}" @click="eraseMyData">{{erasing?'再点一次确认：删除我保存的账本和时间线计划':'清空我保存的数据'}}</button></aside></div>
 
 </section></template>
 <style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:13px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}.year-sim-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.year-sim-bar h3{margin:0;font-size:17px}
+.privacy-note{margin:16px 0 4px;padding:12px 16px;border:2px dashed var(--line,#d8dfd8);border-radius:14px;font-size:15px;line-height:1.7;color:var(--muted,#5c6f64)}.privacy-note p{margin:0 0 8px}.privacy-note b{color:var(--ink,#25483a)}.privacy-sync{color:#438568;font-weight:700}.privacy-erase{padding:5px 14px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);cursor:pointer;font-size:14px;color:var(--muted,#5c6f64)}.privacy-erase.ask{border-color:#c8786f;color:#a24b42;font-weight:700}
 </style>

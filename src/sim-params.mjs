@@ -122,6 +122,27 @@ export const SIM_ENTRIES = [
     source: { publisher: 'Jobsdb by SEEK（HR Online 报道）', title: '2027 Hiring, Compensation and Benefits Survey', url: 'https://www.humanresourcesonline.net/hong-kong-employees-can-expect-an-average-1-44-salary-increase-in-2027', date: '2026-10-29', grade: 'B' },
     note: '另一份调查：46% 雇主发双粮、73% 发花红、合计 80%，平均 1.34 个月。比上面的数字低，说明年终钱不是人人都有。',
     verify: { query: 'Jobsdb 2027 hiring compensation benefits survey Hong Kong bonus double pay 46%', needles: ['46%'] }
+  },
+  // Salary yardsticks: shown so users can sanity-check the starting numbers they type. They never feed the simulation.
+  {
+    id: 'ref.hkWage2534', path: null, value: 22900, display: 'HK$22,900 / 月', status: 'ref',
+    label: '对照：香港 25–34 岁雇员每月工资中位数（2025 年 5–6 月）',
+    source: { publisher: '香港政府统计处', title: '2025 年收入及工时按年统计调查', url: 'https://gia.info.gov.hk/general/202603/23/P2026032300367_536832_1_1774250206149.pdf', date: '2026-03-23', grade: 'A' },
+    note: '中位数是“一半人比它高、一半人比它低”，不是应届生起薪；同一份调查里全体雇员中位数是 21,200，金融及保险业是 34,000。',
+    verify: { query: '统计处 2025年5月至6月 雇员每月工资中位数 25-34岁 22,900', needles: ['22,900'] }
+  },
+  {
+    id: 'ref.szAvgWage', path: null, value: 193881, display: '约 16,157 元 / 月（年均 193,881 元）', status: 'ref',
+    label: '对照：深圳城镇非私营单位在岗职工平均工资（2025 年）',
+    source: { publisher: '深圳市统计局', title: '2025 年深圳市城镇单位就业人员年平均工资情况', url: 'https://www.sz.gov.cn/cn/xxgk/zfxxgj/tjsj/tjgb/content/post_12907800.html', date: '2026-07-24', grade: 'A' },
+    note: '这是“平均数”，会被高薪行业拉高；也是税前。私营单位口径更低（年均 99,220 元），应届生一般低于全市平均。',
+    verify: { query: '深圳市统计局 2025年深圳市城镇单位就业人员年平均工资情况 193881', needles: ['193881'] }
+  },
+  // The page opens with example numbers so the charts are not empty. They are ours, and the UI must say so.
+  {
+    id: 'assumed.startValues', path: null, value: 0, display: '香港：月薪 HK$25,000、房租 HK$9,000；深圳：月薪 ¥18,000、房租 ¥3,500', status: 'assumed',
+    label: '页面一打开时的“示范”月薪和房租',
+    note: '这是我们为了让图表不空着而设的起点，没有统计来源，也不代表你能拿到的价格。请改成你自己的 offer 和真实房租；也可以点“让知乎帮我查”看别人怎么说。房租目前没有可靠的公开统计可引用，所以只能由你来填。'
   }
 ];
 
