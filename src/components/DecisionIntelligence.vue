@@ -1,11 +1,14 @@
 <script setup>
 import {diagnosticLabels,diagnosticResult} from '../lib/zhihu-diagnostics.js'
 import {ref,computed,onMounted,onBeforeUnmount,watch} from 'vue'
-const props=defineProps({personalProfile:Object,decisionProfile:Object,debugMode:Boolean})
+const props=defineProps({personalProfile:Object,workspaceVersion:String,saveGraduation:{type:Function,required:true},debugMode:Boolean})
 const emit=defineEmits(['apply-suggestion','ask','mission'])
 const topics={identity:'留港身份',tax:'跨境税务',commute:'跨境通勤'}
 const tabs={overview:'决策概览',policy:'政策条件',experience:'知乎经验',action:'行动清单'}
 const topic=ref('identity'),tab=ref('overview'),graduation=ref(''),question=ref(''),data=ref(null),busy=ref(false),error=ref(''),done=ref({}),minutes=ref(''),applied=ref('')
+const savedBudget=ref(null),summaryError=ref(''),graduationNote=ref(''),savingGraduation=ref(false)
+const pathNames={hk:'留港',sz:'深圳',cross:'跨境'}
+let summaryRequest
 const diagnostics=ref(null),checking=ref(false)
 const openedOfficial=ref(false),reviewed=ref(false),actionConfirmed=ref(false)
 const allActionsDone=computed(()=>!!data.value?.actions?.length&&data.value.actions.every(a=>done.value[a.id]))
@@ -21,27 +24,59 @@ async function load(live=false){
  request?.abort();const id=++seq,ctrl=new AbortController();request=ctrl
  busy.value=true;error.value='';data.value=null;applied.value='';openedOfficial.value=false;reviewed.value=false;actionConfirmed.value=false;done.value={}
  try{
- const res=await fetch('/api/decision/intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic:topic.value,mode:live?'live':'offline',graduationDate:graduation.value,question:question.value}),signal:ctrl.signal})
+ const res=await fetch('/api/decision/intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic:topic.value,mode:live?'live':'offline',question:question.value}),signal:ctrl.signal})
  const result=await res.json();if(!res.ok)throw Error(result.error||'请求失败')
  if(id===seq)data.value=result
  }catch(e){if(id===seq&&e.name!=='AbortError')error.value=e.message}
  finally{if(id===seq){busy.value=false;request=null}}
 }
 function selectTopic(key){topic.value=key;question.value='';tab.value='overview';load()}
-function apply(){if(!validMinutes.value)return;emit('apply-suggestion',{path:'cross',field:'minutes',value:Number(minutes.value)});applied.value='已经用你实测的时间重新算了。'}
+function apply(){
+ if(!validMinutes.value)return
+ emit('apply-suggestion',{path:'cross',field:'minutes',value:Number(minutes.value)},accepted=>{
+  applied.value=accepted?'已应用到跨境预算，正在重新计算。':'预算还未读取，请稍后重试。'
+ })
+}
+async function saveGraduation(){
+ savingGraduation.value=true;graduationNote.value=''
+ try{
+  await props.saveGraduation(graduation.value)
+  graduationNote.value='毕业日期已保存到账号'
+ }catch(e){graduationNote.value=e.message}
+ finally{savingGraduation.value=false}
+}
+async function refreshSummary(){
+ summaryRequest?.abort()
+ const ctrl=new AbortController()
+ summaryRequest=ctrl
+ try{
+  const response=await fetch('/api/workspace/analysis',{signal:ctrl.signal})
+  if(!response.ok)throw Error('暂时无法读取已保存的财务估算')
+  const result=await response.json()
+  if(!ctrl.signal.aborted){savedBudget.value=result.savedBudget;summaryError.value=''}
+ }catch(e){
+  if(!ctrl.signal.aborted){savedBudget.value=null;summaryError.value=e.message}
+ }
+}
 function ask(){emit('ask','按我的情况，再帮我看看'+topics[topic.value]+'有哪些条件和风险，下一步该做什么。')}
-onMounted(()=>load());onBeforeUnmount(()=>{seq++;request?.abort()})
-watch(()=>props.personalProfile,()=>load(),{deep:true})
+onMounted(()=>{load();refreshSummary()})
+onBeforeUnmount(()=>{seq++;request?.abort();summaryRequest?.abort()})
+watch(()=>profile.value.graduationDate,value=>{graduation.value=value||''},{immediate:true})
+watch(()=>[profile.value.work,profile.value.home,profile.value.career,profile.value.targetCareer,profile.value.stage,profile.value.graduationDate],()=>load())
+watch([()=>props.workspaceVersion,()=>props.personalProfile],()=>refreshSummary())
 </script>
 <template>
 <section id="insight" class="panel di" aria-labelledby="di-title">
  <div class="di-header"><div><span class="di-kicker">DECISION INTELLIGENCE / 决策情报</span><h2 id="di-title">这件事，对我有什么影响？</h2><p>把政策、知乎上的经验和你自己的情况放在一起看。先看结论，有疑问再翻原文。</p></div><span class="di-emblem" aria-hidden="true">↗</span></div>
  <div class="di-profile"><span v-if="profile.stage">{{profile.stage}}</span><span>{{profile.targetCareer||profile.career||'职业待补充'}}</span><span>{{profile.work}}工作 · {{profile.home}}居住</span></div>
  <div class="di-topics"><button v-for="(label,key) in topics" :key="key" type="button" class="secondary" :aria-pressed="topic===key" @click="selectTopic(key)">{{label}}</button></div>
- <div class="di-search"><label v-if="topic==='identity'">毕业证明日期（选填）<input type="date" v-model="graduation" @change="load()"></label><label>补充关心的问题<input v-model="question" maxlength="200" placeholder="例如：工作聘用条件、口岸选择"></label><button class="primary" :disabled="busy" @click="load(true)">实时查一下 ↗</button></div>
+ <div class="di-search"><label v-if="topic==='identity'">毕业证明日期（选填）<input type="date" v-model="graduation" :disabled="savingGraduation" @change="saveGraduation"></label><label>补充关心的问题<input v-model="question" maxlength="200" placeholder="例如：工作聘用条件、口岸选择"></label><button class="primary" :disabled="busy" @click="load(true)">实时查一下 ↗</button></div>
  <p class="hint">实时查询会把你的职业、工作和居住城市、问题发给知乎；离线模式不联网。</p>
  <div v-if="busy" class="di-status" role="status">正在查资料…… <button class="secondary" @click="stop">停止</button></div>
  <div v-if="error" role="alert" class="error">{{error}} <button class="secondary" @click="load(false)">先看离线资料</button></div>
+ <p v-if="graduationNote" class="hint" role="status">{{graduationNote}}</p>
+ <p v-if="summaryError" class="hint" role="status">{{summaryError}} <button type="button" class="secondary" @click="refreshSummary">重试</button></p>
+ <p v-if="savedBudget" class="hint">账号财务估算（含情境假设） · <span v-for="row in savedBudget.rows" :key="row.id">{{pathNames[row.id]}} ¥{{Math.round(row.monthly).toLocaleString('zh-CN')}} / 月 · </span><span v-if="savedBudget.goalAmount">存钱目标 ¥{{savedBudget.goalAmount.toLocaleString('zh-CN')}}</span></p>
  <template v-if="data">
  <div class="di-status"><strong>{{data.mode==='live'?'实时查到的 · 原文请自己核对':'离线资料'}}</strong><span v-if="data.partial">有些资料没拿到</span><span v-if="debugMode && data.mode==='live'">知乎 {{data.providers.zhihu?.status||'未知'}} / 全网 {{data.providers.global?.status||'未知'}}</span></div>
  <div class="di-tabs" role="group" aria-label="决策情报视图"><button v-for="(label,key) in tabs" :key="key" :aria-pressed="tab===key" @click="tab=key">{{label}}</button></div>

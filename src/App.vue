@@ -41,7 +41,9 @@ function switchAuthMode(next) {
   message.value = password.value = confirmPassword.value = ''
   messageOk.value = false
 }
+const profileVersion=ref(null)
 function enter(data,animate=false){
+  profileVersion.value=data.profileVersion
   account.value=data.email||''
   role.value=data.role==='admin'?'admin':'user'
   guest.value=!!data.guest
@@ -122,7 +124,8 @@ const salaryBands=[
   {value:100000,label:'100,000 及以上'}
 ]
 function formatSalary(value){return Number(value).toLocaleString('zh-CN',{maximumFractionDigits:2})}
-const simulator=ref(null);function applyDecisionSuggestion(s){simulator.value?.applyDecisionSuggestion(s)}
+const workspaceVersion=ref(null);
+const simulator=ref(null);function applyDecisionSuggestion(s,report){report(Boolean(simulator.value?.applyDecisionSuggestion(s)))}
 function askFromIntelligence(text){question.value=text;go('chat')}
 function completeMission(id){if(account.value)window.dispatchEvent(new CustomEvent('lifebridge-mission-complete',{detail:{id}}))}
 function acceptDecision(result){decision.value=result;if(result?.rows?.length===3&&new Set(result.rows.map(r=>r.id)).size===3&&result.rows.every(r=>Number.isFinite(r.monthly)&&Number.isFinite(r.score)))completeMission('compare')}
@@ -196,6 +199,10 @@ function finish(animate=true){
 }
 async function endJourney(){journeyOpen.value=false;await nextTick();if(page.value==='decision')decisionHeading.value?.focus({preventScroll:true})}
 async function saveProfile(){
+  if(simulator.value && !await simulator.value.flushWorkspace()){
+    message.value='预算还有修改未保存。请先回到比较页面处理保存状态。'
+    return
+  }
   const value=draft.value
   const next={...value,career:value.career.trim(),targetCareer:value.targetCareer.trim(),salary:value.work==='尚未就业'?0:value.salary}
   if(await persistProfile(next,draftAnswers.value))finish()
@@ -216,16 +223,24 @@ async function persistProfile(next,prefs){
   if(busy.value)return false
   busy.value=true;message.value=''
   try{
-    await api('/api/account/profile',{profile:next,answers:prefs})
-    profile.value=next;answers.value=prefs;completeMission('profile')
+    const saved=await api('/api/account/profile',{profile:next,answers:prefs,version:profileVersion.value})
+    profileVersion.value=saved.profileVersion
+    profile.value=saved.profile;answers.value=saved.answers;completeMission('profile')
     return true
   }catch(e){message.value=e.message;return false}finally{busy.value=false}
 }
+async function saveProfileDetails(details){
+  if(await persistProfile({...profile.value,...details},answers.value))return
+  const error=message.value
+  message.value=''
+  throw Error(error||'暂时无法保存档案')
+}
+async function saveTiles(tiles){await saveProfileDetails({tiles})}
+async function saveGraduationDate(graduationDate){await saveProfileDetails({graduationDate})}
 async function logout(){
-  closeAccountMenu();
   if(busy.value)return
   busy.value=true;message.value=''
-  try{await api('/api/account/logout',{});window.location.reload()}catch(e){message.value=e.message}finally{busy.value=false}
+  try{if(simulator.value && !await simulator.value.flushWorkspace())throw Error('预算仍有未保存的修改，请先处理保存状态');await api('/api/account/logout',{});window.location.reload()}catch(e){message.value=e.message}finally{busy.value=false}
 }
 function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎搜索还没接上。可以先比比三条路的收入、房租和通勤，再去确认工作和居留资格。这段只是演示提示，不是 AI 写的，也不是真人经验。'}
 </script>
@@ -239,7 +254,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
     <a v-if="role==='admin'" class="lb-admin-link" href="/admin">管理入口</a>
     <details v-if="account" ref="accountMenu" class="lb-account-menu">
       <summary :aria-label="'个人账户：'+accountName"><span class="lb-avatar" aria-hidden="true">{{avatarLetter}}</span><span class="lb-account-copy"><strong>{{accountName}}</strong><small>{{role==='admin'?'管理员':'个人资料'}}</small></span><span class="lb-chevron" aria-hidden="true">⌄</span></summary>
-      <div class="lb-account-pop"><div class="lb-account-identity"><strong>{{accountName}}</strong><small>{{account}}</small></div><button type="button" :disabled="busy" @click="editAccount">修改资料</button><a v-if="role==='admin'" href="/admin">管理入口 ↗</a><button class="lb-signout" type="button" :disabled="busy" @click="logout">退出登录</button></div>
+      <div class="lb-account-pop"><div class="lb-account-identity"><strong>{{accountName}}</strong><small>{{account}}</small></div><button type="button" :disabled="busy" @click="editAccount">修改资料</button><a v-if="role==='admin'" href="/admin">管理入口 ↗</a><button class="lb-signout" type="button" :disabled="busy" @click="logout">退出登录</button><small v-if="message && page!=='home'" role="status">{{message}}</small></div>
     </details>
     <button v-else class="lb-guest-login" :disabled="busy" @click="go('home')"><span class="lb-avatar" aria-hidden="true">◎</span><span>登录</span></button>
   </div>
@@ -305,7 +320,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
 </form>
 </div>
 </section>
-<div v-show="page==='decision'"><div class="section-title head-with-buddy"><div><h2 ref="decisionHeading" tabindex="-1">{{topic}}</h2></div><Buddy class="head-buddy" mood="wave" :size="46" row say="选一条路，我陪你把一年算清楚"/></div><nav class="step-nav" aria-label="决策页分步导航"><button v-for="st in steps" :key="st.id" type="button" :class="{on:activeStep===st.id}" @click="jump(st.id)"><b>{{st.n}}</b>{{st.t}}</button></nav><div v-if="profile" id="me" class="panel"><h3>我的情况<small v-if="guest" class="hint"> · 这是游客示例资料，可以在账号菜单的“修改资料”里换成你自己的</small></h3><MyTiles :tiles="profileTiles" :owner="storageId" /></div><div v-else-if="answers.some(Boolean)" class="panel"><h3>我的情况</h3><p>{{answers.filter(Boolean).join(' · ')}}</p><p class="hint">下面的数字先按你选的薪资区间和偏好填好了，实际工资和开销都可以在下面改。</p></div><Simulator ref="simulator" v-if="visitedDecision" :owner="storageId" :key="revision" :answers="answers" :personal-profile="profile" :stages="stages" :goals="questions[1].options" :saving-profile="busy" :profile-message="aboutMessage" :preference-message="preferenceMessage" @save-about="saveAbout" @save-preferences="savePreferences" @result="acceptDecision"/><DecisionIntelligence v-if="visitedDecision" :key="revision" :personal-profile="profile" :decision-profile="decision?.profile" :debug-mode="debugMode" @apply-suggestion="applyDecisionSuggestion" @ask="askFromIntelligence" @mission="completeMission"/><div class="toolbar"><button class="primary" @click="question=topic;openQuestion()">继续问 AI</button></div><ActionPlan :decision="decision" :evidence="evidence"/>
+<div v-show="page==='decision'"><div class="section-title head-with-buddy"><div><h2 ref="decisionHeading" tabindex="-1">{{topic}}</h2></div><Buddy class="head-buddy" mood="wave" :size="46" row say="选一条路，我陪你把一年算清楚"/></div><nav class="step-nav" aria-label="决策页分步导航"><button v-for="st in steps" :key="st.id" type="button" :class="{on:activeStep===st.id}" @click="jump(st.id)"><b>{{st.n}}</b>{{st.t}}</button></nav><div v-if="profile" id="me" class="panel"><h3>我的情况<small v-if="guest" class="hint"> · 这是游客示例资料，可以在账号菜单的“修改资料”里换成你自己的</small></h3><MyTiles :tiles="profileTiles" :owner="storageId" :saved="profile.tiles" :persist="saveTiles" /></div><div v-else-if="answers.some(Boolean)" class="panel"><h3>我的情况</h3><p>{{answers.filter(Boolean).join(' · ')}}</p><p class="hint">下面的数字先按你选的薪资区间和偏好填好了，实际工资和开销都可以在下面改。</p></div><Simulator ref="simulator" v-if="visitedDecision" :owner="storageId" :key="revision" :answers="answers" :personal-profile="profile" :stages="stages" :goals="questions[1].options" :saving-profile="busy" :profile-message="aboutMessage" :preference-message="preferenceMessage" @save-about="saveAbout" @save-preferences="savePreferences" @result="acceptDecision" @workspace-saved="workspaceVersion=$event"/><DecisionIntelligence v-if="visitedDecision" :key="revision" :personal-profile="profile" :workspace-version="workspaceVersion" :save-graduation="saveGraduationDate" :debug-mode="debugMode" @apply-suggestion="applyDecisionSuggestion" @ask="askFromIntelligence" @mission="completeMission"/><div class="toolbar"><button class="primary" @click="question=topic;openQuestion()">继续问 AI</button></div><ActionPlan :decision="decision" :evidence="evidence"/>
 <section v-if="account&&profile" class="lb-career-next" aria-label="下一步职业规划"><div class="lb-career-next-copy"><small>下一步 · CAREER COMPASS</small><h2>想清楚了，就开始准备</h2><p>看看你想去的城市和行业都在招什么人，排一张自己的求职时间表。去哪里不用现在就定。</p></div><button type="button" class="primary lb-career-next-button" @click="go('career')">进入职业规划 <span aria-hidden="true">→</span></button></section></div>
 <CareerTimeline v-if="page==='career'&&account&&profile" :profile="profile" embedded @ask="askFromIntelligence"/>
 <CareerAdvisor

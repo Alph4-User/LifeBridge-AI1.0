@@ -25,7 +25,8 @@ const firstCity=cities.includes(props.profile?.work)?props.profile.work:cities.i
 const selected=ref([firstCity,firstCity==='香港'?'深圳':'香港']),industry=ref(defaultIndustry),jobType=ref(props.profile?.stage==='港校应届毕业生'?'校园招聘':'社会招聘'),season=ref('全年'),graduation=ref(''),target=ref('')
 const plan=ref(null),progress=ref({}),loading=ref(true),busy=ref(false),saving=ref(false),error=ref(''),cityFilter=ref('全部')
 const wallet=ref(null),rewardNotice=ref('')
-let controller=null,sequence=0
+const loaded=ref(false),conflict=ref(false),draftNotice=ref('');
+let controller=null,sequence=0,version=null
 async function loadWallet(){try{wallet.value=await request('/api/pet/wallet')}catch{wallet.value=null}}
 const inputs=()=>({cities:[...selected.value],industry:industry.value,jobType:jobType.value,season:['校园招聘','暑期实习'].includes(jobType.value)?season.value:'全年',graduation:graduation.value,target:target.value.trim()})
 const dirty=computed(()=>!!plan.value&&JSON.stringify(inputs())!==JSON.stringify(Object.fromEntries(Object.keys(inputs()).map(k=>[k,plan.value.settings[k]]))))
@@ -74,17 +75,41 @@ const providerNames={global:'全网资料',zhihu:'知乎经验',zhida:'智能优
 function toggleCity(c){if(selected.value.includes(c)){if(selected.value.length>1)selected.value=selected.value.filter(x=>x!==c)}else if(selected.value.length<2)selected.value=[...selected.value,c];else selected.value=[selected.value[0],c]}
 async function request(path,body,signal){
  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
- const d=await r.json();if(!r.ok)throw Error(d.error||'服务暂时不可用');return d
+ const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'服务暂时不可用'),{status:r.status});return d
 }
-function apply(data,restore=false){plan.value=data.plan;progress.value=data.progress||{};cityFilter.value='全部';if(restore&&data.plan){const s=data.plan.settings;selected.value=[...s.cities];restoredIndustry.value=s.industry;industry.value=s.industry;jobType.value=jobTypes.includes(s.jobType)?s.jobType:'日常实习';season.value=s.season||'全年';graduation.value=s.graduation;target.value=s.target}}
-onMounted(async()=>{loadWallet();const ctrl=new AbortController();controller=ctrl;try{apply(await request('/api/career/timeline',undefined,ctrl.signal),true)}catch(e){if(!ctrl.signal.aborted)error.value=e.message}finally{if(!ctrl.signal.aborted)loading.value=false;controller=null}})
-async function generate(mode){if(loading.value||busy.value||saving.value)return;error.value='';busy.value=true;const id=++sequence,ctrl=new AbortController();controller=ctrl;
- try{const data=await request('/api/career/timeline',{...inputs(),mode},ctrl.signal);if(id===sequence){apply(data);showCheer({type:'plan'})}}
- catch(e){if(id===sequence&&!ctrl.signal.aborted)error.value=e.message}
+function apply(data,restore=false){
+ plan.value=data.plan;progress.value=data.progress||{};version=data.version;cityFilter.value='全部'
+ const s=data.draft||data.plan?.settings
+ if(restore){
+  selected.value=s?[...s.cities]:[firstCity,firstCity==='香港'?'深圳':'香港']
+  restoredIndustry.value=s?.industry||''
+  industry.value=s?.industry||defaultIndustry
+  jobType.value=s?(jobTypes.includes(s.jobType)?s.jobType:'日常实习'):(props.profile?.stage==='港校应届毕业生'?'校园招聘':'社会招聘')
+  season.value=s?.season||'全年';graduation.value=s?.graduation||'';target.value=s?.target||''
+ }
+}
+async function load(){
+ loading.value=true;loaded.value=false;error.value='';conflict.value=false;draftNotice.value=''
+ const ctrl=new AbortController();controller=ctrl
+ try{apply(await request('/api/career/timeline',undefined,ctrl.signal),true);loaded.value=true}
+ catch(e){if(!ctrl.signal.aborted)error.value=e.message}
+ finally{if(!ctrl.signal.aborted)loading.value=false;controller=null}
+}
+onMounted(()=>{loadWallet();load()})
+async function saveDraft(){
+ if(!loaded.value||saving.value||conflict.value)return
+ saving.value=true;error.value='';draftNotice.value=''
+ try{apply(await request('/api/career/draft',{...inputs(),version}));draftNotice.value='求职目标已保存到账号'}
+ catch(e){error.value=e.message;conflict.value=e.status===409}
+ finally{saving.value=false}
+}
+async function generate(mode){if(!loaded.value||conflict.value||busy.value||saving.value)return;error.value='';busy.value=true;const id=++sequence,ctrl=new AbortController();controller=ctrl;
+ try{const data=await request('/api/career/timeline',{...inputs(),mode,version},ctrl.signal);if(id===sequence){apply(data);showCheer({type:'plan'})}}
+ catch(e){if(id===sequence&&!ctrl.signal.aborted){error.value=e.message;conflict.value=e.status===409}}
  finally{if(id===sequence){busy.value=false;controller=null}}
 }
 function cancel(){sequence++;controller?.abort();controller=null;busy.value=false}
-async function complete(t,done){if(saving.value||busy.value||dirty.value)return;saving.value=true;error.value='';try{const r=await request('/api/career/progress',{id:t.id,done,generatedAt:plan.value.generatedAt});progress.value=r.progress;if(r.reward?.wallet){wallet.value=r.reward.wallet;if(r.milestone){rewardNotice.value='闯过 '+r.milestone.stage+'% 关卡！额外 +'+r.milestone.amount+' 金币🎉';showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}else rewardNotice.value=done?(r.reward.amount?'完成任务！+'+r.reward.amount+' 金币，已到账':r.reward.reason==='limit'?'任务已保存，今日4项奖励已领完':'任务已保存，不重复奖励'):'已取消完成状态，已发奖励不重复领取';showCoinNotice(r.reward,{label:done?'职业任务已完成':'任务状态已更新',cancelled:!done})}if(done&&!cheered.has(t.id)){cheered.add(t.id);showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}}catch(e){error.value=e.message}finally{saving.value=false}}
+async function complete(t,done){if(saving.value||busy.value||dirty.value)return;saving.value=true;error.value='';try{const r=await request('/api/career/progress',{id:t.id,done,generatedAt:plan.value.generatedAt});progress.value=r.progress;if(r.reward?.wallet){wallet.value=r.reward.wallet;if(r.milestone){rewardNotice.value='闯过 '+r.milestone.stage+'% 关卡！额外 +'+r.milestone.amount+' 金币🎉';showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}else rewardNotice.value=done?(r.reward.amount?'完成任务！+'+r.reward.amount+' 金币，已到账':r.reward.reason==='limit'?'任务已保存，今日4项奖励已领完':'任务已保存，不重复奖励'):'已取消完成状态，已发奖励不重复领取';showCoinNotice(r.reward,{label:done?'职业任务已完成':'任务状态已更新',cancelled:!done})}if(done&&!cheered.has(t.id)){cheered.add(t.id);showCheer({type:'task',done:true,doneCount:doneCount.value,total:plan.value.tasks.length})}}catch(e){error.value=e.message;conflict.value=e.status===409}finally{saving.value=false}}
 onBeforeUnmount(()=>{sequence++;controller?.abort()})
 function windowWallet(){window.dispatchEvent(new CustomEvent('lifebridge-open-wallet'))}
 const fmt=date=>date.slice(5).replace('-',' / ')
@@ -96,7 +121,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
  <div class="ct-stack">
   <section class="ct-card ct-settings">
    <h2>我的求职目标</h2><p v-if="profile" class="ct-muted">来自个人档案 · {{profile.stage||'职业探索'}} · {{career||'方向待定'}}</p>
-   <fieldset :disabled="busy||saving||loading">
+   <fieldset :disabled="busy||saving||loading||!loaded||conflict">
     <div class="ct-form">
      <div class="ct-cities"><legend>就业城市（最多两个）</legend><div class="ct-chips"><button v-for="c in cities" :key="c" type="button" :aria-pressed="selected.includes(c)" @click="toggleCity(c)">{{c}}</button></div></div>
      <label>目标职业 / 行业<select v-model="industry"><option v-for="i in industries" :key="i">{{i}}</option></select></label>
@@ -106,9 +131,12 @@ const fmt=date=>date.slice(5).replace('-',' / ')
      <label>关注岗位 / 企业（可选）<input v-model="target" maxlength="50" placeholder="例如：产品经理、腾讯"></label>
     </div>
     <p class="ct-muted">实时搜索只会发出城市、职业、招聘类型、毕业年份和你填的岗位或公司。别填姓名、电话这类个人信息。</p>
-    <div class="ct-buttons"><button class="primary" @click="generate('live')">{{busy?'正在检索…':'联网搜一下再生成'}}</button><button class="secondary" @click="generate('offline')">只生成准备计划</button><button v-if="busy" type="button" class="secondary" @click="cancel">取消检索</button></div>
+    <div class="ct-buttons"><button class="primary" @click="generate('live')">{{busy?'正在检索…':'联网搜一下再生成'}}</button><button class="secondary" @click="generate('offline')">只生成准备计划</button><button class="secondary" type="button" @click="saveDraft">保存求职目标</button></div>
    </fieldset>
-   <p v-if="dirty" class="ct-muted">目标改了，要重新生成，存好的计划才会更新。</p>
+   <button v-if="busy" type="button" class="secondary" @click="cancel">取消检索</button>
+   <p v-if="dirty" class="ct-muted">可以先保存目标。重新生成后，时间线会用上这些设置。</p>
+  <p v-if="draftNotice" role="status" class="ct-muted">{{draftNotice}}</p>
+  <button v-if="!loading && (!loaded || conflict)" class="secondary" @click="load">{{conflict?'重新读取服务器版本（放弃本次修改）':'重试读取职业规划'}}</button>
   </section>
   <div class="ct-main">
    <BuddyNote v-if="loading" mood="think" title="桥桥正在翻你的计划…" text="马上就好"/>
@@ -143,7 +171,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
         <div class="ct-when"><b>{{t.kind==='today'?'今天':fmt(t.date)}}</b><small>{{t.kind==='today'?fmt(t.date):t.date.slice(0,4)}}</small></div>
         <span class="ct-dot" aria-hidden="true">{{progress[t.id]?'✓':''}}</span>
         <article v-if="t.kind!=='today'"><div class="ct-tags"><span>{{t.city==='全部'?'通用任务':t.city}}</span><span>{{t.kind==='deadline'?'招聘节点':'个人计划'}}</span></div><h3>{{t.title}}</h3><p v-if="t.kind==='personal'&&t.early>0" class="ct-moved" :class="{done:t.wasDone}">{{t.wasDone?'✓ 提前 '+t.early+' 天完成':'⏩ 已提前 '+t.early+' 天（原定 '+fmt(t.origDate)+'）'}}</p><p>{{t.detail}}</p>
-         <label v-if="t.kind==='personal'" class="ct-check"><input type="checkbox" :checked="!!progress[t.id]" :disabled="busy||saving||dirty" @change="complete(t,$event.target.checked)"> 标记完成</label>
+         <label v-if="t.kind==='personal'" class="ct-check"><input type="checkbox" :checked="!!progress[t.id]" :disabled="busy||saving||dirty||conflict" @change="complete(t,$event.target.checked)"> 标记完成</label>
          <template v-else><div v-if="t.keywords?.length" class="ct-kw"><span v-for="k in t.keywords" :key="k">{{k}}</span></div><blockquote>{{t.quote}}</blockquote><a :href="t.url" target="_blank" rel="noopener noreferrer">查看企业原文 ↗</a></template>
         </article>
         <p v-else class="ct-today-note">{{t.detail}}</p>

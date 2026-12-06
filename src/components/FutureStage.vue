@@ -1,11 +1,11 @@
 <script setup>
-import {computed,ref} from 'vue'
+import {computed,toRefs} from 'vue'
 import {simulateYear} from '../life-sim.mjs'
 import {simParams,loadSimParams,startMonth} from '../lib/sim-store.js'
 
 // 存钱目标：回答“这条路多久能存够”。开销和收入的增减统一在“未来一年模拟”里做，这里不再重复。
 // 月结余已经由 Simulator 把账本折算进去，所以这里直接用 rows 的结果。
-const props=defineProps({rows:{type:Array,default:()=>[]},contexts:{type:Object,default:()=>({})}})
+const props=defineProps({rows:{type:Array,default:()=>[]},contexts:{type:Object,default:()=>({})},goal:{type:Object,required:true}})
 const names={hk:'留在香港',sz:'回到深圳',cross:'跨境生活'}
 
 const GOALS=[
@@ -15,7 +15,7 @@ const GOALS=[
   {name:'回家机票和过年',amount:8000},
   {name:'攒出一笔首付',amount:600000}
 ]
-const goal=ref(60000),goalName=ref('三个月应急金')
+const {amount:goal,name:goalName}=toRefs(props.goal)
 function useGoal(g){goal.value=g.amount;goalName.value=g.name}
 
 const money=n=>(n<0?'−':'')+'¥'+Math.abs(Math.round(n)).toLocaleString('zh-CN')
@@ -51,11 +51,11 @@ const widest=computed(()=>Math.max(1,...plans.value.map(p=>p.months||0)))
  <div class="fb-goal">
   <div class="fb-ledger-head"><h3>想存的那笔钱</h3><p>填一个目标金额，看看三条路各要多久。</p></div>
   <div class="fb-presets">
-   <button v-for="g in GOALS" :key="g.name" type="button" :aria-pressed="goalName===g.name" @click="useGoal(g)">{{g.name}}</button>
+   <button v-for="g in GOALS" :key="g.name" type="button" :aria-pressed="goalName===g.name && goal===g.amount" @click="useGoal(g)">{{g.name}}</button>
   </div>
   <div class="fb-goal-input">
    <label>目标名称<input v-model.trim="goalName" maxlength="20" placeholder="比如：应急金"></label>
-   <label>目标金额（¥）<input v-model.number="goal" type="number" min="1" step="1000" inputmode="decimal"></label>
+   <label>目标金额（¥）<input v-model.number="goal" type="number" min="1" max="1000000000" step="any" inputmode="decimal"></label>
   </div>
   <p v-if="!valid" class="error" role="status">请填一个大于 0 的目标金额。</p>
   <ul v-else class="fb-plans">

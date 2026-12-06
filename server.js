@@ -19,13 +19,13 @@ function limit(userId,cost=1){const now=Date.now();calls=calls.filter(t=>now-t<6
 function requireAccount(req){const a=require('./lib/accounts').accountAccess(req);if(a.status!==200)throw new SearchError(a.error,a.status);return a}
 async function readJson(req,max=8192){let size=0;const parts=[];for await(const chunk of req.iterator({destroyOnReturn:false})){size+=chunk.length;if(size>max){req.resume();throw new SearchError('请求过大',413)}parts.push(chunk)}try{const value=JSON.parse(Buffer.concat(parts).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value}catch{throw new SearchError('请求格式有误',400)}}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
-const server=http.createServer(async(req,res)=>{const controller=new AbortController(),signal=controller.signal;res.once('close',()=>{if(!res.writableEnded)controller.abort()});try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/admin/'){res.writeHead(308,{Location:'/admin'+url.search});return res.end()}if(url.pathname.startsWith('/api/discover/'))return await require('./lib/discover').discover(req,res,url,json);if(url.pathname.startsWith('/api/account/'))return await require('./lib/accounts').accounts(req,res,url.pathname.slice('/api/account/'.length),json);if(req.method==='GET'&&url.pathname==='/api/version')return json(res,200,{build:BUILD,commit:COMMIT,features:['discover-forum','relax','year-theatre','code-reset']});if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,mode:configured()?'live-configured':'offline-snapshot',zhihuConfigured:configured(),connectivity:'not-tested',snapshotDate});if(req.method==='POST'&&url.pathname==='/api/advisor/chat'){
+const server=http.createServer(async(req,res)=>{const controller=new AbortController(),signal=controller.signal;res.once('close',()=>{if(!res.writableEnded)controller.abort()});try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/admin/'){res.writeHead(308,{Location:'/admin'+url.search});return res.end()}if(url.pathname.startsWith('/api/discover/'))return await require('./lib/discover').discover(req,res,url,json);if(url.pathname.startsWith('/api/account/'))return await require('./lib/accounts').accounts(req,res,url.pathname.slice('/api/account/'.length),json);if(req.method==='GET'&&url.pathname==='/api/version')return json(res,200,{build:BUILD,commit:COMMIT,features:['discover-forum','relax','year-theatre','code-reset','account-workspace']});if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,mode:configured()?'live-configured':'offline-snapshot',zhihuConfigured:configured(),connectivity:'not-tested',snapshotDate});if(req.method==='POST'&&url.pathname==='/api/advisor/chat'){
  const access=require('./lib/accounts').advisorAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error});
  let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>180000)return json(res,413,{error:'请求过大'})}
- const input=JSON.parse(body);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'请求格式有误'});input.profile={career:access.profile.career,work:access.profile.work,home:access.profile.home};const charge=cost=>limit(access.userId,cost);const {advisor}=require('./lib/advisor');
- if(input.stream!==true)return json(res,200,await advisor(input,{signal,charge}));
+ const input=JSON.parse(body);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'请求格式有误'});const request={stream:input.stream,messages:input.messages,navigator:input.navigator,profile:{career:access.profile.career,work:access.profile.work,home:access.profile.home}};const charge=cost=>limit(access.userId,cost);const {advisor}=require('./lib/advisor');
+ if(input.stream!==true)return json(res,200,await advisor(request,{signal,charge}));
  const emit=event=>{if(res.destroyed)throw new Error('client disconnected');if(!res.headersSent)res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.write('data: '+JSON.stringify(event)+'\n\n')};
- try{await advisor(input,{onEvent:emit,signal,charge});emit({type:'done'});res.end()}catch(e){if(res.destroyed)return;if(!res.headersSent)throw e;emit({type:'error',message:e instanceof SearchError?e.message:'知乎直答连接中断'});res.end()}return;
+ try{await advisor(request,{onEvent:emit,signal,charge});emit({type:'done'});res.end()}catch(e){if(res.destroyed)return;if(!res.headersSent)throw e;emit({type:'error',message:e instanceof SearchError?e.message:'知乎直答连接中断'});res.end()}return;
 }
 if(url.pathname.startsWith('/api/pet/')){
  const {database,sessionUser,advisorAccess}=require('./lib/accounts');
@@ -41,15 +41,27 @@ if(url.pathname.startsWith('/api/pet/')){
  if(url.pathname==='/api/pet/equip')return json(res,200,w.equip(uid,input.item));
  return json(res,404,{error:'未知操作'});
 }
+if(req.method==='GET'&&url.pathname==='/api/workspace/analysis'){
+ const access=require('./lib/accounts').advisorAccess(req);
+ if(access.status!==200)return json(res,access.status,{error:access.error});
+ const {store,budgetAnalysis}=require('./lib/account-workspace');
+ return json(res,200,{savedBudget:budgetAnalysis(store().get(access.userId),access.profile,access.answers)});
+}
+if(url.pathname==='/api/workspace'){
+ const uid=requireAccount(req).userId,workspace=require('./lib/account-workspace').store();
+ if(req.method==='GET')return json(res,200,workspace.get(uid));
+ if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,405,{error:'请求方式无效'});
+ return json(res,200,workspace.save(uid,await readJson(req,32000)));
+}
 if(url.pathname==='/api/ledger'||url.pathname==='/api/my-data/erase'){
  const uid=requireAccount(req).userId,ledgers=require('./lib/ledger-store').store();
  if(req.method==='GET'&&url.pathname==='/api/ledger')return json(res,200,ledgers.get(uid));
  if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,405,{error:'请求方式无效'});
  const input=await readJson(req,24000);
  if(url.pathname==='/api/my-data/erase')return json(res,200,ledgers.erase(uid));
- try{return json(res,200,await ledgers.save(uid,input.items))}catch(e){if(e.status===400)throw new SearchError(e.message,400);throw e}
+ try{return json(res,200,await ledgers.save(uid,input.items))}catch(e){if(e.status===400||e.status===409)throw new SearchError(e.message,e.status);throw e}
 }
-if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress'){
+if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress'||url.pathname==='/api/career/draft'){
  const access=require('./lib/accounts').advisorAccess(req);
  if(access.status!==200)return json(res,access.status,{error:access.error});
  const {store}=require('./lib/career-store'),career=store();
@@ -58,17 +70,30 @@ if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress')
  const input=await readJson(req);
  if(url.pathname==='/api/career/progress')return json(res,200,career.complete(access.userId,input));
  const timeline=require('./lib/career-timeline');
+ const version=input.version??null;
+ if(version!==career.get(access.userId).version)
+  throw new SearchError('其他设备已更新职业规划，请重新读取',409);
+ if(url.pathname==='/api/career/draft'){
+  const settings=timeline.normalize({...input,mode:'offline'},access.profile);
+  return json(res,200,career.saveDraft(access.userId,settings,version));
+ }
  timeline.normalize(input,access.profile);
  if(input.mode==='live')limit(access.userId,2);
  const plan=await timeline.generate(input,access.profile,{signal});
  if(signal.aborted||res.destroyed)return;
- return json(res,200,career.save(access.userId,plan));
+ return json(res,200,career.save(access.userId,plan,version));
 }
 if(req.method==='POST'&&url.pathname==='/api/decision/intelligence'){
  const access=require('./lib/accounts').advisorAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error});
  const input=await readJson(req);if(input.mode==='live')limit(access.userId,3);
  const {intelligence}=require('./lib/decision-intelligence');
- return json(res,200,await intelligence(input,access.profile,{signal}));
+ const workspace=require('./lib/account-workspace');
+ const savedBudget=workspace.budgetAnalysis(workspace.store().get(access.userId),access.profile,access.answers);
+  if(input.topic==='identity'&&input.graduationDate===undefined){
+  const career=require('./lib/career-store').store().get(access.userId);
+  input.graduationDate=access.profile.graduationDate||(career.draft||career.plan?.settings)?.graduation;
+ }
+ return json(res,200,{...await intelligence(input,access.profile,{signal}),savedBudget});
 }
 if(req.method==='GET'&&url.pathname==='/api/admin/summary'){
  const result=require('./lib/accounts').adminSummary(req);
@@ -170,7 +195,11 @@ if(req.method==='POST'&&url.pathname==='/api/zhihu/checkpoint'){
  const data=analyze(name,{graduationDate:input.graduationDate,today:new Date().toISOString().slice(0,10)},raw);
  return json(res,200,{...data,searchMeta:{zhihu:community.status==='fulfilled'?{searchHashId:community.value.searchHashId,emptyReason:community.value.emptyReason,count:community.value.items.length}:null,global:global.status==='fulfilled'?{count:global.value.items.length,filter:officialFilters[name]}:null},partial:community.status==='rejected'||global.status==='rejected',searchStatus:{zhihu:community.status==='fulfilled'?'success':'failed',global:global.status==='fulfilled'?'success':'failed'}});
 }
-if(req.method==='GET'&&url.pathname==='/api/checkpoint')return json(res,200,checkpoint(url.searchParams.get('name')||'identity',{graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='GET'&&url.pathname==='/api/deadline')return json(res,200,iangDeadline({graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='POST'&&['/api/compare','/api/evidence','/api/non-financial'].includes(url.pathname)){if(url.pathname==='/api/evidence'){const access=require('./lib/accounts').adminAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}else{const access=require('./lib/accounts').accountAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>2e6){return json(res,413,{error:'文件过大'})}}const input=JSON.parse(body);if(!input||typeof input!=='object')return json(res,400,{error:'请求格式有误'});if(url.pathname==='/api/non-financial')return json(res,200,{summary:summarizeNonFinancial(input.ratings)});return json(res,200,url.pathname.endsWith('compare')?{rows:compare(input)}:{items:extract(input)})}if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/admin'||url.pathname==='/index.html'||url.pathname==='/knowledge.html'||url.pathname==='/lifebridge-postcard-demo.html'||/^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname))){const file=['/','/admin'].includes(url.pathname)?'index.html':url.pathname.slice(1);const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};const full=path.join(root,file);if(!fs.existsSync(full))return json(res,404,{error:'Build missing or asset not found; run npm run build'});res.writeHead(200,{'Content-Type':(types[path.extname(file)]||'application/octet-stream')+'; charset=utf-8','X-Content-Type-Options':'nosniff'});return res.end(fs.readFileSync(full))}json(res,404,{error:'Not found'})}catch(e){if(res.destroyed||res.writableEnded)return;if(res.headersSent){res.end();return}if(e instanceof SearchError)return json(res,e.status,{error:e.message});
+if(req.method==='GET'&&url.pathname==='/api/checkpoint')return json(res,200,checkpoint(url.searchParams.get('name')||'identity',{graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='GET'&&url.pathname==='/api/deadline')return json(res,200,iangDeadline({graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='POST'&&['/api/compare','/api/evidence','/api/non-financial'].includes(url.pathname)){if(url.pathname==='/api/evidence'){const access=require('./lib/accounts').adminAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}else{const access=require('./lib/accounts').accountAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>2e6){return json(res,413,{error:'文件过大'})}}const input=JSON.parse(body);if(!input||typeof input!=='object')return json(res,400,{error:'请求格式有误'});if(url.pathname==='/api/compare'&&Object.hasOwn(input,'budget')){
+ const access=require('./lib/accounts').advisorAccess(req);
+ if(access.status!==200)return json(res,access.status,{error:access.error});
+ return json(res,200,{rows:require('./lib/account-workspace').preview(input,access.profile)});
+}if(url.pathname==='/api/non-financial')return json(res,200,{summary:summarizeNonFinancial(input.ratings)});return json(res,200,url.pathname.endsWith('compare')?{rows:compare(input)}:{items:extract(input)})}if(req.method==='GET'&&(url.pathname==='/'||url.pathname==='/admin'||url.pathname==='/index.html'||url.pathname==='/knowledge.html'||url.pathname==='/lifebridge-postcard-demo.html'||/^\/assets\/[a-zA-Z0-9_.-]+$/.test(url.pathname))){const file=['/','/admin'].includes(url.pathname)?'index.html':url.pathname.slice(1);const types={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};const full=path.join(root,file);if(!fs.existsSync(full))return json(res,404,{error:'Build missing or asset not found; run npm run build'});res.writeHead(200,{'Content-Type':(types[path.extname(file)]||'application/octet-stream')+'; charset=utf-8','X-Content-Type-Options':'nosniff'});return res.end(fs.readFileSync(full))}json(res,404,{error:'Not found'})}catch(e){if(res.destroyed||res.writableEnded)return;if(res.headersSent){res.end();return}if(e instanceof SearchError)return json(res,e.status,{error:e.message});
  // Validation code throws plain Error(...) and JSON.parse throws SyntaxError: those are input problems.
  // Anything else (TypeError, database errors with a code, ...) is our bug: log it and say so honestly.
  const inputFault=e instanceof SyntaxError||(e?.constructor===Error&&!e.code);
