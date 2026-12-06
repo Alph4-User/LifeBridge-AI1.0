@@ -1,4 +1,5 @@
-if(typeof process.loadEnvFile==='function'){try{process.loadEnvFile()}catch(e){if(e.code!=='ENOENT')throw e}}
+// Tests and embedded callers supply their own environment; only the executable loads .env.
+if(require.main===module && typeof process.loadEnvFile==='function'){try{process.loadEnvFile()}catch(e){if(e.code!=='ENOENT')throw e}}
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');const {compare}=require('./lib/decision'),{extract}=require('./lib/evidence');const {summarizeNonFinancial}=require('./lib/decision'),{iangDeadline}=require('./lib/rules'),{checkpoint,analyze,snapshotDate}=require('./lib/checkpoint'),{search,configured,SearchError}=require('./lib/zhihu');const root=path.join(__dirname,'dist');const COMMIT=(()=>{try{return require('node:child_process').execFileSync('git',['rev-parse','--short','HEAD'],{cwd:__dirname,stdio:['ignore','pipe','ignore'],timeout:2000}).toString().trim()}catch{return 'no-git'}})();const BUILD='v9-'+COMMIT+'-'+(()=>{try{return fs.statSync(path.join(__dirname,'dist','index.html')).mtime.toISOString().slice(0,16)}catch{return 'no-dist'}})();const port=Number(process.env.PORT||3000);
 const {readBody}=require('./lib/request-body');
 const {budgetEmptyReason,budgetPath,budgetQuery,budgetResults}=require('./lib/zhihu-budget');
