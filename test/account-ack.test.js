@@ -93,3 +93,54 @@ test('a logout can read its own acknowledgement while an earlier save is discard
   assert.deepEqual(await logout.json(),{ok:true});
   await assert.rejects(second.json(),sessionChanged);
 });
+
+for(const delay of ['headers','body']){
+  test('returning to A keeps the new save when old '+delay+' arrive',async t=>{
+    const started=Promise.withResolvers(),release=Promise.withResolvers();
+    let activeLogin='login-A';
+    let controller;
+    const {document,accountFetch}=await openPage(t,async(path,options)=>{
+      assert.equal(options.headers.get('X-LB-Page'),activeLogin);
+      const logins={A:'second-login-A',B:'login-B'};
+      if(path==='/api/account/logout'||path==='/api/account/login'){
+        activeLogin=path.endsWith('/logout')?'anonymous':logins[JSON.parse(options.body).email];
+        document.cookie='lb_view='+activeLogin;
+        return Response.json({ok:true},{headers:{'X-LB-Page':activeLogin}});
+      }
+      assert.equal(path,'/api/workspace');
+      if(activeLogin==='second-login-A')return Response.json({version:'new-save'});
+      assert.equal(activeLogin,'login-A');
+      if(delay==='body')return new Response(new ReadableStream({start(stream){controller=stream}}));
+      started.resolve();
+      await release.promise;
+      return Response.json({version:'old-save'});
+    });
+
+    let visibleVersion;
+    async function saveVersion(){
+      const response=await accountFetch('/api/workspace',save);
+      const pending=response.json();
+      if(delay==='body'&&activeLogin==='login-A')started.resolve();
+      visibleVersion=(await pending).version;
+    }
+    const oldSave=saveVersion();
+    await started.promise;
+    for(const email of ['B','A']){
+      await (await accountFetch('/api/account/logout',save)).json();
+      await (await accountFetch('/api/account/login',{method:'POST',body:JSON.stringify({email})})).json();
+    }
+    await saveVersion();
+    assert.equal(visibleVersion,'new-save');
+
+    if(delay==='headers')release.resolve();
+    else{
+      controller.enqueue(new TextEncoder().encode(JSON.stringify({version:'old-save'})));
+      controller.close();
+    }
+    await assert.rejects(oldSave,sessionChanged);
+    assert.equal(visibleVersion,'new-save');
+    // Rejecting the old receipt must leave the current login usable.
+    const current=await accountFetch('/api/workspace');
+    assert.equal((await current.json()).version,'new-save');
+  });
+}
