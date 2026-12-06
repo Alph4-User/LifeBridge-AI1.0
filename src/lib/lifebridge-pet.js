@@ -186,7 +186,8 @@ var CSS = [
 ".pet{position:fixed;left:0;top:0;width:66px;height:108px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;outline:none;will-change:transform}",
 ".pet.drag{cursor:grabbing}",
 ".pet canvas{display:block;width:66px;height:108px;image-rendering:pixelated;pointer-events:none}",
-".pet:focus-visible canvas{outline:3px solid var(--amber);outline-offset:-6px;border-radius:14px}",
+".pet-hit{position:absolute;inset:0;padding:0;border:0;background:transparent;cursor:inherit;touch-action:none}",
+".pet-hit:focus-visible{outline:3px solid var(--amber);outline-offset:-6px;border-radius:14px}",
 ".tag{position:absolute;left:var(--tag-x,50%);top:100%;transform:translateX(-50%);margin-top:-2px;display:flex;gap:2px;align-items:center;white-space:nowrap;background:var(--bg);border:2px solid var(--line);border-radius:12px;padding:0 4px 0 8px;font-size:12px;line-height:20px;max-width:150px}",
 ".tag button{border:0;background:none;cursor:pointer;padding:0 2px;font-size:13px;line-height:20px;min-width:20px}",
 ".tag button:first-child{max-width:76px;overflow:hidden;text-overflow:ellipsis}.tag #pmove[aria-pressed=true]{color:var(--ac);font-weight:bold;background:color-mix(in srgb,var(--ac) 15%,transparent);border-radius:6px}",
@@ -195,6 +196,9 @@ var CSS = [
 ".psay:after{content:'';position:absolute;left:50%;bottom:-6px;width:12px;height:12px;background:#fff;transform:translateX(-50%) rotate(45deg)}",
 ".heart{position:fixed;left:0;top:0;font-size:18px;color:#ff6fa5;pointer-events:none;animation:fly 1s ease-out forwards}",
 "@keyframes fly{to{transform:translate(var(--hx),calc(var(--hy) - 60px));opacity:0}}",
+".pet-ring{position:fixed;inset:0;pointer-events:none}.pet-ring button{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:grid;place-content:center;justify-items:center;gap:1px;width:54px;height:54px;padding:0;border-radius:50%;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-size:12px;line-height:1.1;cursor:pointer;box-shadow:0 2px 5px #0004}",
+".pet-ring button span{font:19px/1.1 system-ui}.pet-ring button:hover,.pet-ring button:focus-visible{border-color:var(--amber);outline:2px solid var(--amber);outline-offset:1px}",
+".pet-ring.compact{inset:auto 4px;display:flex;justify-content:center;gap:4px;flex-wrap:wrap}.pet-ring.compact button{position:static;transform:none}",
 ".launch{position:fixed;right:16px;bottom:calc(16px + var(--bottom-inset,0px));width:48px;height:48px;border-radius:50%;border:2px solid var(--line);background:var(--bg);font-size:22px;cursor:pointer;box-shadow:0 2px 8px #0003}",
 ".ov{position:fixed;inset:0;background:rgba(10,25,30,.55);display:flex;align-items:center;justify-content:center;padding:12px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));overscroll-behavior:contain}",
 ".home{background:var(--bg);border-radius:24px;border:2px solid var(--line);width:100%;max-width:1100px;max-height:100%;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding:18px;outline:none;box-shadow:0 24px 80px #10252e33}",
@@ -231,12 +235,13 @@ var CSS = [
 
 var HTML = [
 '<div class="w" id="w">',
-' <div class="pet" id="pet" role="button" tabindex="0">',
+' <div class="pet" id="pet">',
 '  <div class="psay" id="psay" hidden></div>',
-'  <canvas id="pc" width="66" height="108"></canvas>',
-'  <div class="tag"><button id="ptag"></button><button id="phome" aria-label="打开小人的家">🏠</button><button id="pmove" aria-label="切换全图循环模式" title="切换活动模式">↻</button></div>',
+'  <canvas id="pc" width="66" height="108"></canvas><button type="button" class="pet-hit" id="pet-hit" aria-controls="pet-ring" aria-expanded="false"></button>',
+'  <div class="tag"><button id="ptag" aria-controls="pet-ring" aria-expanded="false"></button><button id="pmove" aria-label="切换全图循环模式" title="切换活动模式">↻</button></div>',
 ' </div>',
-' <button class="launch" id="lc" hidden aria-label="打开小人的家">🏠</button>',
+' <div class="pet-ring" id="pet-ring" role="group" aria-label="宠物功能" hidden></div>',
+' <button class="launch" id="lc" hidden aria-label="打开小人的家">🐾</button>',
 ' <div class="ov" id="ov" hidden>',
 '  <div class="home" id="dlg" role="dialog" aria-modal="true" aria-labelledby="home-title" tabindex="-1">',
 '   <header>',
@@ -495,37 +500,118 @@ function mount(opts) {
     h.style.setProperty("--hx", "0px"); h.style.setProperty("--hy", "0px");
     wrap.appendChild(h); setTimeout(function () { h.remove(); }, 1000);
   };
-  var dg = null;
+  var ring = $("pet-ring"), hit = $("pet-hit"), opener = null;
+  var shortcuts = [
+    ["home","🪴","我的家","我的家"], ["play","🎮","大冒险","湾区大冒险"],
+    ["missions","⭐","任务","成长任务"], ["wallet","👛","钱包","成长钱包"],
+    ["relax","🫧","解压角","乔乔解压角"]
+  ];
+  shortcuts.forEach(function ([mode, icon, label, name]) {
+    if (mode === "relax" && !o.onRelaxNavigate) return;
+    var button = mk(ring, "button");
+    mk(button, "span", "", icon).setAttribute("aria-hidden", "true");
+    button.append(label);
+    button.setAttribute("aria-label", name);
+    button.title = name;
+    button.onclick = function () {
+      if (mode === "relax") { closeRing(); o.onRelaxNavigate(); }
+      else openHome(mode);
+    };
+  });
+
+  // Try a full circle first. At the edges use the longest visible arc.
+  function layoutRing() {
+    if (ring.hidden) return;
+    var rect = pet.getBoundingClientRect(), tag = $("ptag").parentElement.getBoundingClientRect();
+    var cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    var count = ring.children.length, limitY = window.innerHeight - bottomInset;
+    var positions;
+    function fits(p) {
+      return p.x >= 32 && p.x <= window.innerWidth - 32 && p.y >= 32 && p.y <= limitY - 32 &&
+        (p.x < tag.left - 30 || p.x > tag.right + 30 || p.y < tag.top - 30 || p.y > tag.bottom + 30);
+    }
+    for (var radius = 98; radius <= 194; radius += 16) {
+      var circle = Array.from({length:60}, function (_, i) {
+        var a = Math.PI * (i / 30 - 0.5);
+        return {x:cx + radius * Math.cos(a), y:cy + radius * Math.sin(a)};
+      });
+      positions = Array.from(ring.children, (_, i) => circle[Math.floor(i * 60 / count)]);
+      if (positions.every(fits)) break;
+      var longest = [], run = [];
+      for (var point of circle.concat(circle)) {
+        if (fits(point)) {
+          run.push(point);
+          if (run.length > longest.length) longest = run.slice();
+        } else run = [];
+      }
+      positions = Array.from(ring.children, (_, i) => longest[Math.round(i * (longest.length - 1) / (count - 1))]);
+      if (positions.every((p, i) => p && positions.slice(0,i).every(q => Math.hypot(p.x-q.x,p.y-q.y) >= 62))) break;
+      positions = null;
+    }
+    ring.classList.toggle("compact", !positions);
+    ring.style.top = !positions && cy >= limitY / 2 ? "8px" : "";
+    ring.style.bottom = !positions && cy < limitY / 2 ? (bottomInset + 8) + "px" : "";
+    if (positions) positions.forEach(function (p, i) {
+      ring.children[i].style.left = p.x + "px";
+      ring.children[i].style.top = p.y + "px";
+    });
+  }
+  function closeRing() {
+    ring.hidden = true;
+    hit.setAttribute("aria-expanded","false");
+    $("ptag").setAttribute("aria-expanded","false");
+  }
+  function toggleRing(e) {
+    if (!ring.hidden) { closeRing(); return; }
+    opener = e.currentTarget;
+    ring.hidden = false;
+    $("psay").hidden = true;
+    hit.setAttribute("aria-expanded","true");
+    $("ptag").setAttribute("aria-expanded","true");
+    layoutRing();
+    if (!e.detail) ring.firstElementChild.focus();
+  }
+  function dismissRing(e) {
+    if (!ring.hidden && !e.composedPath().includes(pet) && !e.composedPath().includes(ring)) closeRing();
+  }
+  document.addEventListener("pointerdown", dismissRing, true);
+  document.addEventListener("focusin", dismissRing, true);
+  var dg = null, hovered = false, pressedPointer = null, suppressClick = false;
+  pet.addEventListener("pointerenter", e => { hovered = e.pointerType === "mouse" || e.pointerType === "pen"; });
+  pet.addEventListener("pointerleave", () => { hovered = false; });
   pet.addEventListener("pointerdown", function (e) {
-    if (e.target !== pet) return;
-    pet.setPointerCapture(e.pointerId);
+    if (!e.isPrimary || e.button !== 0) return;
+    pressedPointer = e.pointerId;
+    if (e.target !== hit) { e.target.setPointerCapture(e.pointerId); return; }
+    suppressClick = false;
+    hit.setPointerCapture(e.pointerId);
     dg = { sx: e.clientX, sy: e.clientY, ox: e.clientX - P.x, oy: e.clientY - P.y, moved: false };
   });
   pet.addEventListener("pointermove", function (e) {
-    if (!dg) return;
-    if (!dg.moved && Math.hypot(e.clientX - dg.sx, e.clientY - dg.sy) > 5) { dg.moved = true; P.mode = "drag"; P.act = null; pet.classList.add("drag"); say("哇,飞起来啦!", 1500); }
+    if (!dg || e.pointerId !== pressedPointer) return;
+    if (!dg.moved && Math.hypot(e.clientX - dg.sx, e.clientY - dg.sy) > 5) { closeRing(); dg.moved = true; P.mode = "drag"; P.act = null; pet.classList.add("drag"); say("哇,飞起来啦!", 1500); }
     if (dg.moved) { P.x = clamp(e.clientX - dg.ox, 0, maxX()); P.y = clamp(e.clientY - dg.oy, 0, floorY()); }
   });
   function release(e, cancelled) {
+    if (pressedPointer !== e.pointerId) return;
+    pressedPointer = null;
     if (!dg) return; var d = dg; dg = null; pet.classList.remove("drag");
-    if (d.moved) { resetOrbit(); P.mode = S.movement === "loop" && !reduce ? "idle" : "fall"; P.vy = 0; S.xr = maxX() ? P.x / maxX() : 0; save(); return; }
-    if (cancelled) return;
-    var r = $("pc").getBoundingClientRect(), gx = (e.clientX - r.left) / SCP, gy = (e.clientY - r.top - 24) / SCP;
-    if (P.dir < 0) gx = W - gx;
-    var a = region(gx, gy); play(a[0], a[1], P);
+    if (d.moved) { suppressClick = true; resetOrbit(); P.mode = S.movement === "loop" && !reduce ? "idle" : "fall"; P.vy = 0; S.xr = maxX() ? P.x / maxX() : 0; save(); return; }
+    if (cancelled) suppressClick = true;
   }
   pet.addEventListener("pointerup", function (e) { release(e, false); });
   pet.addEventListener("pointercancel", function (e) { release(e, true); });
+  pet.addEventListener("lostpointercapture", function (e) { release(e, true); });
   pet.addEventListener("keydown", function (e) {
-    if (e.target !== pet) return;
-    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); play(pick(Object.keys(ACT)), "ra", P); }
-    else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    if (e.target !== hit) return;
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      closeRing();
       e.preventDefault(); P.dir = e.key === "ArrowLeft" ? -1 : 1; P.x = clamp(P.x + P.dir * 24, 0, maxX()); S.xr = maxX() ? P.x / maxX() : 0; save();
     }
   });
-  $("ptag").onclick = function () { openHome(); };
-  $("phome").onclick = function () { openHome(); };
-  $("pmove").onclick = function () { setMovement(S.movement === "loop" ? "quiet" : "loop"); };
+  hit.onclick = function (e) { if (!e.detail || !suppressClick) toggleRing(e); };
+  $("ptag").onclick = toggleRing;
+  $("pmove").onclick = function () { closeRing(); setMovement(S.movement === "loop" ? "quiet" : "loop"); };
   $("move-quiet").onclick = function () { setMovement("quiet"); };
   $("move-loop").onclick = function () { setMovement("loop"); };
   $("lc").onclick = function () { openHome(); };
@@ -534,6 +620,8 @@ function mount(opts) {
     var fl = floorY(), ps, q, walking = false;
     if (P.mode === "drag") {
       var t = (fr >> 3) % 2; ps = { la: "up", ra: t ? "up" : "up2", ll: "up", rl: "up", face: "open" }; q = {};
+    } else if (hovered || pressedPointer !== null || !ring.hidden || (pet.contains(sr.activeElement) && sr.activeElement.matches(":focus-visible"))) {
+      var still = pose(P, false); ps = still[0]; q = still[1]; orbitLast = 0;
     } else if (P.mode === "fall") {
       P.vy += 0.7; P.y += P.vy;
       if (P.y >= fl) { P.y = fl; if (P.vy > 6) P.vy = -P.vy * 0.35; else { P.mode = "idle"; P.wait = 90; say("呼~我站稳啦"); } }
@@ -564,14 +652,17 @@ function mount(opts) {
     pet.style.setProperty("--tag-x", (clamp(center, tagMargin, window.innerWidth - tagMargin) - P.x) + "px");
     pet.style.setProperty("--bubble-x", (clamp(center, bubbleMargin, window.innerWidth - bubbleMargin) - P.x) + "px");
     pet.style.transform = "translate3d(" + Math.round(P.x) + "px," + Math.round(P.y) + "px,0)";
+    if (ringNeedsLayout && !ring.hidden) layoutRing();
+    ringNeedsLayout = false;
     pc.clearRect(0, 0, 66, 108);
     draw(pc, ps, 33, 24 + 27 * SCP, SCP, P.dir, q);
   }
   window.addEventListener("resize", onResize);
-  function onResize() { resetOrbit(); if(S.movement==="loop"&&!reduce){P.x=clamp(P.x,0,maxX());P.y=clamp(P.y,0,floorY());}else{P.x=clamp(S.xr*maxX(),0,maxX());P.y=floorY();} if (P.mode === "walk") P.mode = "idle"; }
+  var ringNeedsLayout = false;
+  function onResize() { ringNeedsLayout = true; resetOrbit(); if(S.movement==="loop"&&!reduce){P.x=clamp(P.x,0,maxX());P.y=clamp(P.y,0,floorY());}else{P.x=clamp(S.xr*maxX(),0,maxX());P.y=floorY();} if (P.mode === "walk") P.mode = "idle"; }
   function setBottomInset(n) {
     n = Math.max(0, Math.min(window.innerHeight, Number(n) || 0));
-    if (n === bottomInset) return; bottomInset = n;
+    if (n === bottomInset) return; bottomInset = n; ringNeedsLayout = true;
     wrap.style.setProperty("--bottom-inset", n + "px"); resetOrbit(); P.y = S.movement==="loop"&&!reduce ? clamp(P.y,0,floorY()) : floorY();
   }
 
@@ -695,6 +786,9 @@ function mount(opts) {
   });
   $("bl").onclick = function () { gGo(-50); }; $("br").onclick = function () { gGo(50); };
   function onKey(e) {
+    if (!ring.hidden && e.key === "Escape") {
+      closeRing(); opener?.focus(); e.preventDefault(); return;
+    }
     if (!homeOpen) return;
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeHome(); return; }
     if (e.key === "Tab") {
@@ -718,8 +812,8 @@ function mount(opts) {
   function setCfg(patch) { S.cfg = Object.assign({}, S.cfg, patch); save(); emit("config", { config: S.cfg }); refreshUI(); }
   function refreshUI() {
     wrap.style.setProperty("--ac", PATHS[S.path].top);
-    $("pet").setAttribute("aria-label", S.name + ",点我互动,拖动我换位置");
-    $("ptag").textContent = S.name; $("ptag").setAttribute("aria-label", "打开" + S.name + "的家");
+    hit.setAttribute("aria-label", S.name + "，打开功能或拖动换位置");
+    $("ptag").textContent = S.name; $("ptag").setAttribute("aria-label", "打开" + S.name + "的功能");
     $("ttl").textContent = "名字"; $("home-title").textContent = S.name + "的家";
     gc.setAttribute("aria-label", S.name + (sceneMode === "play" ? "的湾区大冒险，点击桥面或方向键收集金币" : "的家，点击小人互动或方向键移动"));
     syncMovement();syncScenery();
@@ -775,16 +869,17 @@ function mount(opts) {
   $("cl").onclick = function () { closeHome(); };
   ov.addEventListener("pointerdown", function (e) { if (e.target === ov) closeHome(); });
 
-  function syncVis() { host.style.display = suspended ? "none" : ""; pet.hidden = !S.petOn || homeOpen; $("lc").hidden = S.petOn || homeOpen; }
+  function syncVis() { if (suspended || !S.petOn || homeOpen) { closeRing(); hovered = false; } host.style.display = suspended ? "none" : ""; pet.hidden = !S.petOn || homeOpen; $("lc").hidden = S.petOn || homeOpen; }
   function setSuspended(v) {
     suspended = !!v; if (suspended && homeOpen) closeHome(false); syncVis();
   }
   function openHome(mode) {
     if (suspended || dead) return;
-    if(homeOpen){if(mode==="missions"||mode==="wallet")setMode(mode);return;} homeOpen = true; lastFocus = sr.activeElement || document.activeElement;
+    if(homeOpen){if(mode)setMode(mode);return;}
+    homeOpen = true; lastFocus = ring.hidden ? (sr.activeElement || document.activeElement) : opener;
     lockBackground();
     ov.hidden = false; G.px = 160; G.tx = 160; G.dir = 1; G.act = null; $("psay").hidden = true;
-    $("nm").value = S.name; setMode(["missions","wallet"].includes(mode)?mode:"home");
+    $("nm").value = S.name; setMode(["play","missions","wallet"].includes(mode)?mode:"home");
     syncVis(); refreshUI(); dlg.focus(); emit("home-open");
   }
   function closeHome(restoreFocus) {
@@ -848,6 +943,8 @@ function mount(opts) {
       closeHome(false); dead = true; cancelAnimationFrame(raf); clearTimeout(sayT);
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("resize", onResize); document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", dismissRing, true);
+      document.removeEventListener("focusin", dismissRing, true);
       host.remove(); if (window.__lbpInstance === api) window.__lbpInstance = null;
     }
   };

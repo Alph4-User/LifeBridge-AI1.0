@@ -123,7 +123,9 @@ const CSS = `
 .lb-cheer-bubble strong{display:block;font-size:16px;color:var(--pc-accent,#2f6b52)}
 .lb-cheer-bubble span{font-size:13px;color:var(--pc-sub,#5d7a6c)}
 .lb-cheer-quote{display:block;margin-top:8px;padding-top:8px;border-top:2px dashed var(--pc-line,#25483a55);font-size:13px;line-height:1.6;color:var(--pc-ink,#25483a)}
-.lb-cheer-more{display:inline-block;margin-top:6px;background:none;border:0;padding:2px 0;cursor:pointer;font:12px/1.4 inherit;color:var(--pc-accent,#2f6b52);text-decoration:underline}
+.lb-cheer-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:8px}
+.lb-cheer-actions button{min-height:44px;border:1px solid currentColor;border-radius:10px;padding:4px 10px;background:transparent;color:var(--pc-accent,#2f6b52);font:inherit;cursor:pointer}
+.lb-cheer-actions .lb-cheer-mute{color:var(--pc-sub,#5d7a6c);border-color:transparent;text-decoration:underline;text-underline-offset:3px}
 .lb-cheer-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--pc-accent,#2f6b52);transform-origin:left;border-radius:0 0 11px 11px;animation:lb-cheer-bar linear forwards}
 @keyframes lb-cheer-bar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 .lb-cheer-x{position:absolute;right:4px;top:2px;background:none;border:0;cursor:pointer;font:18px/1 system-ui;color:var(--pc-sub,#5d7a6c);padding:5px 8px}
@@ -170,6 +172,7 @@ export function showCheer(event, { delay = 450, duration } = {}) {
   if (!words || typeof document === 'undefined') return null;
   const stay = duration ?? STAY[event.type] ?? 8000;
   setTimeout(() => {
+    if (words.guide && isQuiet()) return;
     ensureStyle();
     hideCheer();
     box = document.createElement('div');
@@ -203,13 +206,16 @@ export function showCheer(event, { delay = 450, duration } = {}) {
     bubble.addEventListener('mouseenter', pause); bubble.addEventListener('mouseleave', resume);
     bubble.addEventListener('focusin', pause); bubble.addEventListener('focusout', resume);
     bubble.append(title, text);
-    if (words.quote) bubble.append(quote, more);
+    const actions = document.createElement('div');
+    actions.className = 'lb-cheer-actions';
+    if (words.quote) { bubble.append(quote); actions.append(more); }
     if (words.guide) {
       const mute = document.createElement('button');
-      mute.type = 'button'; mute.className = 'lb-cheer-more'; mute.textContent = '别再提醒';
+      mute.type = 'button'; mute.className = 'lb-cheer-mute'; mute.textContent = '别再提醒';
       mute.addEventListener('click', () => { setQuiet(true); hideCheer(); });
-      bubble.append(mute);
+      actions.append(mute);
     }
+    if (actions.childElementCount) bubble.append(actions);
     bubble.append(close, bar);
     box.append(face, bubble);
     document.body.appendChild(box);

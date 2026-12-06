@@ -1,9 +1,16 @@
 <script setup>
-import {computed,onBeforeUnmount,ref} from 'vue'
+import {computed,nextTick,onBeforeUnmount,ref} from 'vue'
 import PetFace from './PetFace.vue'
 import {quoteFor,showCheer} from '../lib/companion.js'
 // 乔乔解压角: a breathing guide and a "pop your worries" game. Nothing here is stored or sent anywhere.
-const open=ref(false),tab=ref('breath')
+const open=ref(false),tab=ref('breath'),heading=ref(null)
+async function reveal(){
+  open.value=true
+  await nextTick()
+  heading.value?.scrollIntoView({block:'center'})
+  heading.value?.focus({preventScroll:true})
+}
+defineExpose({reveal})
 // ---- breathing: in 4s, hold 2s, out 6s ----
 const STEPS=[{key:'in',label:'慢慢吸气',ms:4000,scale:1.28},{key:'hold',label:'停一停',ms:2000,scale:1.28},{key:'out',label:'缓缓呼气',ms:6000,scale:.82}]
 const running=ref(false),stepIndex=ref(2),rounds=ref(0)
@@ -45,7 +52,7 @@ const left=computed(()=>bubbles.value.filter(b=>!b.popped).length)
 </script>
 <template>
 <section class="relax panel" aria-label="乔乔解压角">
-  <button type="button" class="relax-head" :aria-expanded="open" @click="open=!open">
+  <button type="button" ref="heading" class="relax-head" :aria-expanded="open" @click="open=!open">
     <span class="relax-face" aria-hidden="true"><PetFace happy/></span>
     <span class="relax-copy"><strong>乔乔解压角</strong><small>焦虑的时候，来这里待一会儿。呼吸、戳破烦恼，都不会记录任何内容。</small></span>
     <span class="relax-go">{{open?'收起':'进来坐坐'}}</span>

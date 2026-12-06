@@ -5,6 +5,10 @@ import BuddyNote from './BuddyNote.vue'
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api.js'
 import Relax from './Relax.vue'
+const relax=ref(null)
+function openRelax(){relax.value?.reveal()}
+defineExpose({openRelax})
+onMounted(()=>{if(location.hash==='#relax')openRelax()})
 const props=defineProps({ account:String, profile:Object })
 defineEmits(['login'])
 const hot=ref(null), hotError=ref(''), hotBusy=ref(false), bay=ref(false)
@@ -95,7 +99,7 @@ onMounted(async()=>{loadHot();await loadCircles();postCircle.value=suggested.val
 </script>
 <template>
 <div class="discover forum-page">
-  <Relax class="span-all"/>
+  <Relax ref="relax" class="span-all"/>
   <section class="panel voice">
     <div class="heading"><h1>湾区人生圈</h1><span class="hint">同路人互相答疑、说说心里话</span></div>
     <p class="forum-lead">找工作的路上，大家都会焦虑。把你的情况说出来，也看看别人是怎么走过来的。</p>

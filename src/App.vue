@@ -130,6 +130,10 @@ function askFromIntelligence(text){question.value=text;go('chat')}
 function completeMission(id){if(account.value)window.dispatchEvent(new CustomEvent('lifebridge-mission-complete',{detail:{id}}))}
 function acceptDecision(result){decision.value=result;if(result?.rows?.length===3&&new Set(result.rows.map(r=>r.id)).size===3&&result.rows.every(r=>Number.isFinite(r.monthly)&&Number.isFinite(r.score)))completeMission('compare')}
 const openDecisionFromPet=()=>go('decision');
+const discoverView=ref(null)
+async function openRelaxFromPet(){go('discover');await nextTick();discoverView.value?.openRelax()}
+onMounted(()=>window.addEventListener('lifebridge-open-relax',openRelaxFromPet))
+onBeforeUnmount(()=>window.removeEventListener('lifebridge-open-relax',openRelaxFromPet))
 onMounted(()=>window.addEventListener('lifebridge-open-decision',openDecisionFromPet));
 onBeforeUnmount(()=>window.removeEventListener('lifebridge-open-decision',openDecisionFromPet));
 // After a long quiet stretch of reading, the companion suggests a short break (at most twice per visit).
@@ -138,7 +142,7 @@ const IDLE_EVENTS=['pointerdown','keydown','scroll']
 function armIdle(){clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(account.value&&!document.hidden)showGuide({type:'idle'});armIdle()},180000)}
 onMounted(()=>{IDLE_EVENTS.forEach(e=>window.addEventListener(e,armIdle,{passive:true}));armIdle()})
 onBeforeUnmount(()=>{clearTimeout(idleTimer);IDLE_EVENTS.forEach(e=>window.removeEventListener(e,armIdle))})
-const visitedDecision=ref(false);const page=ref(location.hash==='#discover'?'discover':'home'),revision=ref(0),decision=ref(null),evidence=ref({items:[],mode:'未导入'})
+const visitedDecision=ref(false);const page=ref(['#discover','#relax'].includes(location.hash)?'discover':'home'),revision=ref(0),decision=ref(null),evidence=ref({items:[],mode:'未导入'})
 const question=ref(''),reply=ref(''),topic=ref('留港还是回深圳？');function openQuestion(){go('chat')}
 const pendingPage=ref(''),accountMenu=ref(null)
 const accountName=computed(()=>account.value.split('@')[0]||'访客')
@@ -330,7 +334,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
       :initial-question="question"
     />
 
-<Discover v-if="page==='discover'" :key="account" :account="account" :profile="profile" @login="pendingPage='discover';go('home')"/>
+<Discover ref="discoverView" v-if="page==='discover'" :key="account" :account="account" :profile="profile" @login="pendingPage='discover';go('home')"/>
 <div v-if="debugMode" v-show="page==='sources'"><Evidence @evidence="evidence=$event"/><div class="panel"><h3>你的数据与隐私</h3><p>你的资料存在我们自己的服务器上；导入的资料和计算也只在我们的后端处理。</p></div></div>
 </main><footer v-if="page!=='home'" class="buddy-footer"><Buddy mood="sleep" :size="26"/><span>这里的内容来自公开资料和你填的信息，只供参考，不算法律、移民、税务或理财建议。</span></footer>
 <nav v-show="page!=='home'" class="mobile-tabs lb-mobile-tabs" :style="{gridTemplateColumns: 'repeat('+tabs.length+',minmax(0,1fr))'}" aria-label="手机导航"><button v-for="t in tabs" :key="t[0]" :class="{active:page===t[0]}" :aria-current="page===t[0]?'page':undefined" @click="go(t[0])">{{t[1]}}</button></nav>

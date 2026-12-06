@@ -31,6 +31,7 @@ export function mountLifeBridgePet(root = document.getElementById('app')) {
       missionsEnabled:key!=='lifebridge-pet-v1',
       accountFetch,
       accountWallet:key!=='lifebridge-pet-v1',
+      onRelaxNavigate:()=>{if(shell)window.dispatchEvent(new CustomEvent('lifebridge-open-relax'));else window.location.assign('/#relax');},
       onMissionNavigate:()=>{if(shell)window.dispatchEvent(new CustomEvent('lifebridge-open-decision'));else window.location.assign('/');}
     });
     sync();if(key!=='lifebridge-pet-v1')pet.loadWallet();
