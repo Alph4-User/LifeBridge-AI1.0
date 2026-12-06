@@ -1,4 +1,6 @@
 <script setup>
+import {accountFetch} from '../lib/account-fetch.js';
+
 import {onMounted,ref} from 'vue'
 import {describeBudgetSearch} from '../lib/budget-search-summary.js'
 
@@ -12,7 +14,7 @@ async function load(){
   loading.value=true
   error.value=false
   try{
-    const response=await fetch('/api/admin/budget-search-logs',{cache:'no-store'})
+    const response=await accountFetch('/api/admin/budget-search-logs',{cache:'no-store'})
     if(!response.ok)throw Error()
     const data=await response.json()
     if(!Array.isArray(data.records))throw Error()

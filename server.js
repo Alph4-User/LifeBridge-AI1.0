@@ -19,7 +19,11 @@ function limit(userId,cost=1){const now=Date.now();calls=calls.filter(t=>now-t<6
 function requireAccount(req){const a=require('./lib/accounts').accountAccess(req);if(a.status!==200)throw new SearchError(a.error,a.status);return a}
 async function readJson(req,max=8192){let size=0;const parts=[];for await(const chunk of req.iterator({destroyOnReturn:false})){size+=chunk.length;if(size>max){req.resume();throw new SearchError('请求过大',413)}parts.push(chunk)}try{const value=JSON.parse(Buffer.concat(parts).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value}catch{throw new SearchError('请求格式有误',400)}}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
-const server=http.createServer(async(req,res)=>{const controller=new AbortController(),signal=controller.signal;res.once('close',()=>{if(!res.writableEnded)controller.abort()});try{const url=new URL(req.url,'http://localhost');if(req.method==='GET'&&url.pathname==='/admin/'){res.writeHead(308,{Location:'/admin'+url.search});return res.end()}if(url.pathname.startsWith('/api/discover/'))return await require('./lib/discover').discover(req,res,url,json);if(url.pathname.startsWith('/api/account/'))return await require('./lib/accounts').accounts(req,res,url.pathname.slice('/api/account/'.length),json);if(req.method==='GET'&&url.pathname==='/api/version')return json(res,200,{build:BUILD,commit:COMMIT,features:['discover-forum','relax','year-theatre','code-reset','account-workspace']});if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,mode:configured()?'live-configured':'offline-snapshot',zhihuConfigured:configured(),connectivity:'not-tested',snapshotDate});if(req.method==='POST'&&url.pathname==='/api/advisor/chat'){
+const {checkPage}=require('./lib/accounts');
+const publicReads=new Set(['/api/account/context','/api/version','/api/health','/api/sim-params']);
+const server=http.createServer(async(req,res)=>{const controller=new AbortController(),signal=controller.signal;res.once('close',()=>{if(!res.writableEnded)controller.abort()});try{const url=new URL(req.url,'http://localhost');
+if(url.pathname.startsWith('/api/')&&!(req.method==='GET'&&publicReads.has(url.pathname))&&!checkPage(req,res,json))return;
+if(req.method==='GET'&&url.pathname==='/admin/'){res.writeHead(308,{Location:'/admin'+url.search});return res.end()}if(url.pathname.startsWith('/api/discover/'))return await require('./lib/discover').discover(req,res,url,json);if(url.pathname.startsWith('/api/account/'))return await require('./lib/accounts').accounts(req,res,url.pathname.slice('/api/account/'.length),json);if(req.method==='GET'&&url.pathname==='/api/version')return json(res,200,{build:BUILD,commit:COMMIT,features:['discover-forum','relax','year-theatre','code-reset','account-workspace']});if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,mode:configured()?'live-configured':'offline-snapshot',zhihuConfigured:configured(),connectivity:'not-tested',snapshotDate});if(req.method==='POST'&&url.pathname==='/api/advisor/chat'){
  const access=require('./lib/accounts').advisorAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error});
  let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>180000)return json(res,413,{error:'请求过大'})}
  const input=JSON.parse(body);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'请求格式有误'});const request={stream:input.stream,messages:input.messages,navigator:input.navigator,profile:{career:access.profile.career,work:access.profile.work,home:access.profile.home}};const charge=cost=>limit(access.userId,cost);const {advisor}=require('./lib/advisor');
@@ -51,13 +55,16 @@ if(url.pathname==='/api/workspace'){
  const uid=requireAccount(req).userId,workspace=require('./lib/account-workspace').store();
  if(req.method==='GET')return json(res,200,workspace.get(uid));
  if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,405,{error:'请求方式无效'});
- return json(res,200,workspace.save(uid,await readJson(req,32000)));
+ const input=await readJson(req,32000);
+ if(!checkPage(req,res,json))return;
+ return json(res,200,workspace.save(uid,input));
 }
 if(url.pathname==='/api/ledger'||url.pathname==='/api/my-data/erase'){
  const uid=requireAccount(req).userId,ledgers=require('./lib/ledger-store').store();
  if(req.method==='GET'&&url.pathname==='/api/ledger')return json(res,200,ledgers.get(uid));
  if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,405,{error:'请求方式无效'});
  const input=await readJson(req,24000);
+ if(!checkPage(req,res,json))return;
  if(url.pathname==='/api/my-data/erase')return json(res,200,require('./lib/account-workspace').store().erase(uid,input));
  try{return json(res,200,await ledgers.save(uid,input.items))}catch(e){if(e.status===400||e.status===409)throw new SearchError(e.message,e.status);throw e}
 }
@@ -68,6 +75,7 @@ if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress'|
  if(req.method==='GET'&&url.pathname==='/api/career/timeline')return json(res,200,career.get(access.userId));
  if(req.method!=='POST')return json(res,405,{error:'请求方法不支持'});
  const input=await readJson(req);
+ if(!checkPage(req,res,json))return;
  if(url.pathname==='/api/career/progress')return json(res,200,career.complete(access.userId,input));
  const timeline=require('./lib/career-timeline');
  const version=input.version??null;
@@ -80,7 +88,7 @@ if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress'|
  timeline.normalize(input,access.profile);
  if(input.mode==='live')limit(access.userId,2);
  const plan=await timeline.generate(input,access.profile,{signal});
- if(signal.aborted||res.destroyed)return;
+ if(signal.aborted||res.destroyed||!checkPage(req,res,json))return;
  return json(res,200,career.save(access.userId,plan,version));
 }
 if(req.method==='POST'&&url.pathname==='/api/decision/intelligence'){

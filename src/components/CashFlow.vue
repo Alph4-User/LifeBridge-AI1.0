@@ -1,4 +1,6 @@
 <script setup>
+import {accountFetch} from '../lib/account-fetch.js';
+
 import {computed,onMounted,reactive,ref} from 'vue'
 import {PRESETS,FREQUENCIES} from '../ledger.mjs'
 import EventIcon from './EventIcon.vue'
@@ -28,7 +30,7 @@ const STATUS={sourced:'公布数据',rule:'规则 / 惯例',assumed:'我们的�
 const valueText=e=>e.display?e.display:Array.isArray(e.value)?e.value.join('–')+' 倍':/Months$|^hk\.moving$|^sz\.moving$/.test(e.id)?e.value+(e.id.endsWith('moving')?' 个月房租':' 个月'):(e.value*100).toFixed(1).replace(/\.0$/,'')+'%'
 const checks=ref({}),checking=ref(false),checkError=ref(''),checkedAt=ref('')
 const CHECK={confirmed:'已联网确认',not_found:'没搜到原文',error:'核对失败'}
-async function verifyOnline(){checking.value=true;checkError.value='';try{const r=await fetch('/api/sim-params/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'核对失败');checks.value=Object.fromEntries(d.results.map(x=>[x.id,x]));checkedAt.value=d.checkedAt}catch(e){checkError.value=e.message||'核对失败'}finally{checking.value=false}}
+async function verifyOnline(){checking.value=true;checkError.value='';try{const r=await accountFetch('/api/sim-params/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'核对失败');checks.value=Object.fromEntries(d.results.map(x=>[x.id,x]));checkedAt.value=d.checkedAt}catch(e){checkError.value=e.message||'核对失败'}finally{checking.value=false}}
 const horizon=ref(0),HORIZONS=[0,1,2]
 const simAll=computed(()=>props.result?simulateYear({path:props.result.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...(props.context||{}),monthly:props.result.monthly-(props.context?.ledgerNet||0),baseline:props.result.monthly},{start:startMonth,params:params.value,years:3}):[])
 const sim=computed(()=>simAll.value.slice(horizon.value*12,horizon.value*12+12).map((r,i)=>({...r,month:i+1})))

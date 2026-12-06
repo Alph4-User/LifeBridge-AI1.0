@@ -1,4 +1,6 @@
 <script setup>
+import {accountFetch} from '../lib/account-fetch.js';
+
 import {diagnosticLabels,diagnosticResult} from '../lib/zhihu-diagnostics.js'
 import {ref,computed,onMounted,onBeforeUnmount,watch} from 'vue'
 const props=defineProps({personalProfile:Object,workspaceVersion:String,saveGraduation:{type:Function,required:true},debugMode:Boolean})
@@ -15,7 +17,7 @@ const allActionsDone=computed(()=>!!data.value?.actions?.length&&data.value.acti
 function confirmPolicy(){if(!openedOfficial.value||reviewed.value)return;reviewed.value=true;emit('mission','policy')}
 function confirmActions(){if(!allActionsDone.value||actionConfirmed.value)return;actionConfirmed.value=true;emit('mission','action')}
 let request=null,seq=0
-async function checkApi(){checking.value=true;diagnostics.value=null;try{const r=await fetch('/api/health/zhihu',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'检测失败');diagnostics.value=d}catch(e){diagnostics.value={error:e.message}}finally{checking.value=false}}
+async function checkApi(){checking.value=true;diagnostics.value=null;try{const r=await accountFetch('/api/health/zhihu',{method:'POST'});const d=await r.json();if(!r.ok)throw Error(d.error||'检测失败');diagnostics.value=d}catch(e){diagnostics.value={error:e.message}}finally{checking.value=false}}
 function stop(){seq++;request?.abort();request=null;busy.value=false}
 const profile= computed(()=>props.personalProfile||{})
 const sourceMap=computed(()=>Object.fromEntries((data.value?.sources||[]).map(s=>[s.id,s])))
@@ -24,7 +26,7 @@ async function load(live=false){
  request?.abort();const id=++seq,ctrl=new AbortController();request=ctrl
  busy.value=true;error.value='';data.value=null;applied.value='';openedOfficial.value=false;reviewed.value=false;actionConfirmed.value=false;done.value={}
  try{
- const res=await fetch('/api/decision/intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic:topic.value,mode:live?'live':'offline',question:question.value}),signal:ctrl.signal})
+ const res=await accountFetch('/api/decision/intelligence',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({topic:topic.value,mode:live?'live':'offline',question:question.value}),signal:ctrl.signal})
  const result=await res.json();if(!res.ok)throw Error(result.error||'请求失败')
  if(id===seq)data.value=result
  }catch(e){if(id===seq&&e.name!=='AbortError')error.value=e.message}
@@ -50,7 +52,7 @@ async function refreshSummary(){
  const ctrl=new AbortController()
  summaryRequest=ctrl
  try{
-  const response=await fetch('/api/workspace/analysis',{signal:ctrl.signal})
+  const response=await accountFetch('/api/workspace/analysis',{signal:ctrl.signal})
   if(!response.ok)throw Error('暂时无法读取已保存的财务估算')
   const result=await response.json()
   if(!ctrl.signal.aborted){savedBudget.value=result.savedBudget;summaryError.value=''}

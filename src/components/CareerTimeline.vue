@@ -1,4 +1,6 @@
 <script setup>
+import {accountFetch} from '../lib/account-fetch.js';
+
 import {bay as bayCities} from '../../lib/profile-cities.json'
 import PetFace from './PetFace.vue'
 import EventIcon from './EventIcon.vue'
@@ -74,7 +76,7 @@ const references=computed(()=>plan.value?.evidence.filter(e=>e.matchLevel==='ref
 const providerNames={global:'全网资料',zhihu:'知乎经验',zhida:'智能优先级'}
 function toggleCity(c){if(selected.value.includes(c)){if(selected.value.length>1)selected.value=selected.value.filter(x=>x!==c)}else if(selected.value.length<2)selected.value=[...selected.value,c];else selected.value=[selected.value[0],c]}
 async function request(path,body,signal){
- const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const r=await accountFetch(path,{credentials:'same-origin',cache:'no-store',signal,...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
  const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'服务暂时不可用'),{status:r.status});return d
 }
 function apply(data,restore=false){

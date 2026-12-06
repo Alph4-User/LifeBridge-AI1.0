@@ -1,3 +1,4 @@
+import {accountFetch} from '../../lib/account-fetch.js';
 import { expandCitations } from './citations.mjs';
 import React,{useState,useEffect,useRef} from 'react';
 import './studio.css';
@@ -48,7 +49,7 @@ export default function DecisionStudio({profile,initialQuestion}){
   const previous=reports[active];
   const next=[...(newSession?[]:(previous?.messages||history)),{role:'user',content:text}].slice(-20);
   try{
-   const res=await fetch('/api/advisor/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({stream:true,navigator,messages:next})});
+   const res=await accountFetch('/api/advisor/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({stream:true,navigator,messages:next})});
    if(!res.ok){const d=await res.json();throw Error(d.error||'请求失败')}
    if(!res.body)throw Error('这个浏览器不支持边收边显示');
    const reader=res.body.getReader(),decoder=new TextDecoder();let buffer='',raw='',refs=[],partial=false,done=false;
