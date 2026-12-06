@@ -1,5 +1,6 @@
 if(typeof process.loadEnvFile==='function'){try{process.loadEnvFile()}catch(e){if(e.code!=='ENOENT')throw e}}
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');const {compare}=require('./lib/decision'),{extract}=require('./lib/evidence');const {summarizeNonFinancial}=require('./lib/decision'),{iangDeadline}=require('./lib/rules'),{checkpoint,analyze,snapshotDate}=require('./lib/checkpoint'),{search,configured,SearchError}=require('./lib/zhihu');const root=path.join(__dirname,'dist');const COMMIT=(()=>{try{return require('node:child_process').execFileSync('git',['rev-parse','--short','HEAD'],{cwd:__dirname,stdio:['ignore','pipe','ignore'],timeout:2000}).toString().trim()}catch{return 'no-git'}})();const BUILD='v9-'+COMMIT+'-'+(()=>{try{return fs.statSync(path.join(__dirname,'dist','index.html')).mtime.toISOString().slice(0,16)}catch{return 'no-dist'}})();const port=Number(process.env.PORT||3000);
+const {readBody}=require('./lib/request-body');
 const {budgetEmptyReason,budgetPath,budgetQuery,budgetResults}=require('./lib/zhihu-budget');
 const liveTopics={identity:'香港 非本地毕业生 IANG 应届 非应届 工作 offer',tax:'香港 深圳 跨境工作 个人所得税 税收居民',commute:'香港工作 深圳居住 跨境通勤 经验'};
 const officialFilters={identity:'(host=="immd.gov.hk" OR host=="www.immd.gov.hk")',tax:'(host=="ird.gov.hk" OR host=="www.ird.gov.hk" OR host=="chinatax.gov.cn" OR host=="www.chinatax.gov.cn" OR host=="shenzhen.chinatax.gov.cn")',commute:'(host=="td.gov.hk" OR host=="www.td.gov.hk" OR host=="mtr.com.hk" OR host=="www.mtr.com.hk")'};
@@ -17,7 +18,14 @@ function limit(userId,cost=1){const now=Date.now();calls=calls.filter(t=>now-t<6
  own.push(now);byUser.set(userId,own);for(let i=0;i<cost;i++)calls.push(now)
 }
 function requireAccount(req){const a=require('./lib/accounts').accountAccess(req);if(a.status!==200)throw new SearchError(a.error,a.status);return a}
-async function readJson(req,max=8192){let size=0;const parts=[];for await(const chunk of req.iterator({destroyOnReturn:false})){size+=chunk.length;if(size>max){req.resume();throw new SearchError('请求过大',413)}parts.push(chunk)}try{const value=JSON.parse(Buffer.concat(parts).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw Error();return value}catch{throw new SearchError('请求格式有误',400)}}
+async function readJson(req,max=8192){
+ const body=await readBody(req,max);
+ try{
+  const value=JSON.parse(body);
+  if(!value||typeof value!=='object'||Array.isArray(value))throw Error();
+  return value;
+ }catch{throw new SearchError('请求格式有误',400)}
+}
 function json(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
 const {checkPage}=require('./lib/accounts');
 const publicReads=new Set(['/api/account/context','/api/version','/api/health','/api/sim-params']);
@@ -25,7 +33,7 @@ const server=http.createServer(async(req,res)=>{const controller=new AbortContro
 if(url.pathname.startsWith('/api/')&&!(req.method==='GET'&&publicReads.has(url.pathname))&&!checkPage(req,res,json))return;
 if(req.method==='GET'&&url.pathname==='/admin/'){res.writeHead(308,{Location:'/admin'+url.search});return res.end()}if(url.pathname.startsWith('/api/discover/'))return await require('./lib/discover').discover(req,res,url,json);if(url.pathname.startsWith('/api/account/'))return await require('./lib/accounts').accounts(req,res,url.pathname.slice('/api/account/'.length),json);if(req.method==='GET'&&url.pathname==='/api/version')return json(res,200,{build:BUILD,commit:COMMIT,features:['discover-forum','relax','year-theatre','code-reset','account-workspace']});if(req.method==='GET'&&url.pathname==='/api/health')return json(res,200,{ok:true,mode:configured()?'live-configured':'offline-snapshot',zhihuConfigured:configured(),connectivity:'not-tested',snapshotDate});if(req.method==='POST'&&url.pathname==='/api/advisor/chat'){
  const access=require('./lib/accounts').advisorAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error});
- let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>180000)return json(res,413,{error:'请求过大'})}
+ const body=await readBody(req,180000);
  const input=JSON.parse(body);if(!input||typeof input!=='object'||Array.isArray(input))return json(res,400,{error:'请求格式有误'});const request={stream:input.stream,messages:input.messages,navigator:input.navigator,profile:{career:access.profile.career,work:access.profile.work,home:access.profile.home}};const charge=cost=>limit(access.userId,cost);const {advisor}=require('./lib/advisor');
  if(input.stream!==true)return json(res,200,await advisor(request,{signal,charge}));
  const emit=event=>{if(res.destroyed)throw new Error('client disconnected');if(!res.headersSent)res.writeHead(200,{'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-cache, no-transform','X-Accel-Buffering':'no'});res.write('data: '+JSON.stringify(event)+'\n\n')};
@@ -193,7 +201,7 @@ if(req.method==='POST'&&url.pathname==='/api/zhihu/budget'){
  return json(res,200,preview);
 }
 if(req.method==='POST'&&url.pathname==='/api/zhihu/checkpoint'){
- let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>8192)return json(res,413,{error:'请求过大'})}
+ const body=await readBody(req,8192);
  const input=JSON.parse(body)||{};const name=input.name||'identity';if(!Object.hasOwn(liveTopics,name))return json(res,400,{error:'未知主题'});
  if(!configured())throw new SearchError('尚未配置知乎 Access Secret',503);limit(requireAccount(req).userId,2);
  const query=input.query===undefined?liveTopics[name]:input.query;
@@ -203,7 +211,9 @@ if(req.method==='POST'&&url.pathname==='/api/zhihu/checkpoint'){
  const data=analyze(name,{graduationDate:input.graduationDate,today:new Date().toISOString().slice(0,10)},raw);
  return json(res,200,{...data,searchMeta:{zhihu:community.status==='fulfilled'?{searchHashId:community.value.searchHashId,emptyReason:community.value.emptyReason,count:community.value.items.length}:null,global:global.status==='fulfilled'?{count:global.value.items.length,filter:officialFilters[name]}:null},partial:community.status==='rejected'||global.status==='rejected',searchStatus:{zhihu:community.status==='fulfilled'?'success':'failed',global:global.status==='fulfilled'?'success':'failed'}});
 }
-if(req.method==='GET'&&url.pathname==='/api/checkpoint')return json(res,200,checkpoint(url.searchParams.get('name')||'identity',{graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='GET'&&url.pathname==='/api/deadline')return json(res,200,iangDeadline({graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='POST'&&['/api/compare','/api/evidence','/api/non-financial'].includes(url.pathname)){if(url.pathname==='/api/evidence'){const access=require('./lib/accounts').adminAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}else{const access=require('./lib/accounts').accountAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>2e6){return json(res,413,{error:'文件过大'})}}const input=JSON.parse(body);if(!input||typeof input!=='object')return json(res,400,{error:'请求格式有误'});if(url.pathname==='/api/compare'&&Object.hasOwn(input,'budget')){
+if(req.method==='GET'&&url.pathname==='/api/checkpoint')return json(res,200,checkpoint(url.searchParams.get('name')||'identity',{graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='GET'&&url.pathname==='/api/deadline')return json(res,200,iangDeadline({graduationDate:url.searchParams.get('graduationDate'),today:new Date().toISOString().slice(0,10)}));if(req.method==='POST'&&['/api/compare','/api/evidence','/api/non-financial'].includes(url.pathname)){if(url.pathname==='/api/evidence'){const access=require('./lib/accounts').adminAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}else{const access=require('./lib/accounts').accountAccess(req);if(access.status!==200)return json(res,access.status,{error:access.error})}
+ const input=JSON.parse(await readBody(req,2e6,'文件过大'));
+ if(!input||typeof input!=='object')return json(res,400,{error:'请求格式有误'});if(url.pathname==='/api/compare'&&Object.hasOwn(input,'budget')){
  const access=require('./lib/accounts').advisorAccess(req);
  if(access.status!==200)return json(res,access.status,{error:access.error});
  return json(res,200,{rows:require('./lib/account-workspace').preview(input,access.profile)});

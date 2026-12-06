@@ -26,6 +26,43 @@ async function startAccountServer(t){
  return {server,base,call,auth};
 }
 
+test('Chinese text survives a split upload in the saved profile and advisor input',async t=>{
+ const {server,base,auth,call}=await startAccountServer(t);
+ const email='profile-reader@example.com';
+ const first=await auth('register','','anonymous',email);
+ async function postSplit(path,data,word){
+  const bytes=Buffer.from(JSON.stringify(data));
+  const split=bytes.indexOf(word)+1;
+  assert.ok(split>0);
+  const received=Promise.withResolvers();
+  server.once('request',req=>req.once('data',received.resolve));
+  const body=new PassThrough();
+  const reply=fetch(base+path,{method:'POST',duplex:'half',body,headers:{
+   cookie:first.cookie,'X-LB-Page':first.context,'Content-Type':'application/json'
+  }});
+  body.write(bytes.subarray(0,split));
+  await received.promise;
+  body.end(bytes.subarray(split));
+  const r=await reply;
+  assert.equal(r.status,200);
+  return r.json();
+ }
+ const profile={age:'18–24 岁',work:'香港',home:'深圳',career:'数据分析师',currency:'HKD',salary:30000};
+ await postSplit('/api/account/profile',{profile,answers:['','','','','']},profile.career);
+ const fresh=await auth('login','','anonymous',email);
+ const read=await call('/api/account/session',fresh.cookie,fresh.context);
+ assert.deepEqual((await read.json()).profile,profile);
+
+ const messages=[{role:'user',content:'想了解跨境通勤'}];
+ t.mock.method(require('../lib/advisor'),'advisor',async input=>({messages:input.messages}));
+ const result=await postSplit('/api/advisor/chat',{messages},'跨');
+ assert.deepEqual(result.messages,messages);
+ const oversized=await call('/api/account/profile',fresh.cookie,fresh.context,{
+  profile:{...profile,career:'职'.repeat(6000)},answers:['','','','','']
+ });
+ assert.equal(oversized.status,413);
+});
+
 test('page sessions isolate account switches and rotate on a fresh login',async t=>{
   const {call,auth}=await startAccountServer(t);
   const a=await auth('register','','anonymous','switch-a@example.com');
