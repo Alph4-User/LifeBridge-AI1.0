@@ -1,7 +1,7 @@
 const markerHeader='X-LB-Page';
 const changeKey='lifebridge.login.changed';
 let context,initializing,locked=false,changing=false;
-const changed=()=>new Error('登录状态已变更，请重新打开页面');
+const changed=()=>Object.assign(new Error('登录状态已变更，请重新打开页面'),{code:'SESSION_CHANGED',status:401});
 const cookieMarker=()=>document.cookie.match(/(?:^|;\s*)lb_view=([^;]+)/)?.[1];
 
 function lock(){
@@ -21,6 +21,24 @@ function lock(){
 
 function checkCookie(){
   if(context!==undefined&&!changing&&cookieMarker()!==context)lock();
+}
+
+function assertCurrent(expected){
+  if(locked||context!==expected)throw changed();
+  if(cookieMarker()!==expected){
+    if(!changing)lock();
+    throw changed();
+  }
+}
+
+function accountResponse(response,expected){
+  return {
+    ok:response.ok,status:response.status,body:response.body,
+    async json(){
+      // Headers can arrive in one login and the rest of the response in another.
+      try{return await response.json()}finally{assertCurrent(expected)}
+    }
+  };
 }
 window.addEventListener('storage',event=>{if(event.key===changeKey)checkCookie()});
 window.addEventListener('focus',checkCookie);
@@ -62,7 +80,10 @@ export async function accountFetch(path,options={}){
   try{
     const headers=new Headers(options.headers);
     headers.set(markerHeader,sent);
-    const response=await fetch(path,{...options,headers,cache:'no-store'});
+    const response=await fetch(path,{...options,headers,cache:'no-store'}).catch(error=>{
+      assertCurrent(sent);
+      throw error;
+    });
     if(locked||context!==sent)throw changed();
     const next=transition&&response.ok&&response.headers.get(markerHeader);
     if(next&&cookieMarker()===next){
@@ -73,6 +94,6 @@ export async function accountFetch(path,options={}){
       if(transition||!changing)lock();
       throw changed();
     }
-    return response;
+    return accountResponse(response,context);
   }finally{if(transition)changing=false}
 }
