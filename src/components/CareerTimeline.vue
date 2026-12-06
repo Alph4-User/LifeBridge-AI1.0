@@ -11,6 +11,7 @@ import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {showCheer,dayQuote,quoteFor} from '../lib/companion.js'
 import {reflowTasks} from '../lib/reflow.mjs'
 import careerList from '../careers.json'
+import roleOptions from '../career-role-options.json'
 const props=defineProps({profile:Object,embedded:Boolean})
 const quoteShift=ref(0),todayQuote=computed(()=>quoteShift.value?quoteFor(Math.floor(Date.now()/86400000)+quoteShift.value):dayQuote())
 defineEmits(['back','ask'])
@@ -25,6 +26,15 @@ const career=String(props.profile?.targetCareer||props.profile?.career||'')
 const defaultIndustry=baseIndustries.includes(career)?career:careerList.find(c=>!c.profileOnly&&career&&c.terms.some(t=>t.length>1&&career.toLowerCase().includes(t.toLowerCase())))?.name||'其他/未确定'
 const firstCity=cities.includes(props.profile?.work)?props.profile.work:cities.includes(props.profile?.home)?props.profile.home:'香港'
 const selected=ref([firstCity,firstCity==='香港'?'深圳':'香港']),industry=ref(defaultIndustry),jobType=ref(props.profile?.stage==='港校应届毕业生'?'校园招聘':'社会招聘'),season=ref('全年'),graduation=ref(''),target=ref('')
+const targetGroups=computed(()=>[
+ {label:'岗位',options:roleOptions[industry.value]||['项目助理','运营专员','管理培训生']},
+ {label:'企业',options:['腾讯','比亚迪','香港交易所']}
+])
+const chosenTargets=computed(()=>target.value.split('、').map(text=>text.trim()).filter(Boolean))
+function nextTarget(option){
+ if(chosenTargets.value.includes(option))return chosenTargets.value.filter(text=>text!==option).join('、')
+ return [target.value.trim(),option].filter(Boolean).join('、')
+}
 const plan=ref(null),progress=ref({}),loading=ref(true),busy=ref(false),saving=ref(false),error=ref(''),cityFilter=ref('全部')
 const wallet=ref(null),rewardNotice=ref('')
 const loaded=ref(false),conflict=ref(false),draftNotice=ref('');
@@ -131,6 +141,12 @@ const fmt=date=>date.slice(5).replace('-',' / ')
      <div v-if="['校园招聘','暑期实习'].includes(jobType)" class="ct-cities"><legend>招聘季（缩小范围）</legend><div class="ct-chips"><button v-for="x in seasons" :key="x" type="button" :aria-pressed="season===x" @click="season=x">{{x}}</button></div></div>
      <label>毕业日期（可选）<input v-model="graduation" type="date"></label>
      <label>关注岗位 / 企业（可选）<input v-model="target" maxlength="50" placeholder="例如：产品经理、腾讯"></label>
+     <div class="ct-cities ct-target-options">
+      <div v-for="group in targetGroups" :key="group.label" role="group" :aria-label="group.label">
+       <span>{{group.label}}</span>
+       <div class="ct-chips"><button v-for="option in group.options" :key="option" type="button" :aria-pressed="chosenTargets.includes(option)" :disabled="nextTarget(option).length>50" @click="target=nextTarget(option)">{{option}}</button></div>
+      </div>
+     </div>
     </div>
     <p class="ct-muted">实时搜索只会发出城市、职业、招聘类型、毕业年份和你填的岗位或公司。别填姓名、电话这类个人信息。</p>
     <div class="ct-buttons"><button class="primary" @click="generate('live')">{{busy?'正在检索…':'联网搜一下再生成'}}</button><button class="secondary" @click="generate('offline')">只生成准备计划</button><button class="secondary" type="button" @click="saveDraft">保存求职目标</button></div>
@@ -279,4 +295,10 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 @media(prefers-reduced-motion:reduce){.ct-hopper{animation:none}}
 .ct-reflow{display:flex;align-items:center;gap:10px;margin:8px 0 4px;padding:10px 14px;border-radius:14px;background:rgba(255,215,119,.28);border:2px solid #e8c15a;font-size:16px;font-weight:650}
 .ct-moved{display:inline-block;margin:4px 0!important;padding:2px 10px;border-radius:99px;background:rgba(244,184,96,.25);color:#8a4f12;font-size:14px!important;font-weight:700}.ct-moved.done{background:rgba(67,133,104,.18);color:#2d6a50}
+.ct-target-options{display:grid;gap:8px}
+.ct-target-options [role=group]{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+@media(min-width:768px){
+ .ct-main>.ct-card:not(.ct-progress){margin-inline:16px}
+ .ct-progress .ct-search-summary{margin-inline:16px}
+}
 </style>

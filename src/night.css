@@ -25,6 +25,9 @@ html[data-bay-theme=dusk] #app .v3 .hero p,html[data-bay-theme=dusk] #app .v3 .e
 /* buttons, chips and selected states */
 html[data-bay-theme=dusk] #app .v3 .secondary{background:transparent;color:var(--pc-ink);border-color:var(--pc-line)}
 html[data-bay-theme=dusk] #app .v3 .secondary:hover{border-color:var(--pc-accent)}
+html[data-bay-theme=dusk] #app .v3 .ct-reward .secondary{background:#123d32;color:#f3fff6;border-color:#91b6a3}
+html[data-bay-theme=dusk] #app .v3 .ct-reward .secondary:hover{background:#194d3f}
+html[data-bay-theme=dusk] #app .v3 .ct-reward .secondary:focus-visible{outline:3px solid #ffd777;outline-offset:3px}
 html[data-bay-theme=dusk] #app .v3 :is(.status,.tag,.currency,.question-icon,.lb-tag,.lb-compass,.lb-summary){
   background:var(--pc-selected);color:var(--pc-ink)
 }

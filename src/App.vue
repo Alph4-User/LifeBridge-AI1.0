@@ -311,7 +311,7 @@ function ask(){if(!question.value.trim())return;reply.value='实时 AI 和知乎
       <label>币种<select v-model="draft.currency"><option value="HKD">港币（HKD）</option><option value="RMB">人民币（RMB）</option><option value="USD">美元（USD）</option></select></label>
     </template>
     <label>人生阶段（选填）<select v-model="draft.stage"><option value="">请选择</option><option v-for="stage in stages" :key="stage">{{stage}}</option></select></label>
-    <label v-for="(q,i) in questions" :key="q.title">{{q.title}}（选填）<select v-model="draftAnswers[i+2]"><option value="">请选择</option><option v-for="value in q.options" :key="value">{{value}}</option></select></label>
+    <label v-for="(q,i) in questions" :key="q.title">{{q.title}}（选填）<select v-model="draftAnswers[i+2]"><option value="">请选择</option><option v-for="value in q.options" :key="value">{{value}}</option><option v-if="i===1 && answers[3] && !q.options.includes(answers[3])" :value="answers[3]">{{answers[3]}}</option></select></label>
   </div>
   <p v-if="legacyFields.length" class="profile-model-note" role="status">旧档案中的{{legacyFields.join('和')}}现在已经没有这个选项了，请重新选一个再保存。</p>
   <p v-if="draft.work==='深圳' && draft.home==='香港'" class="profile-model-note">你现在的工作地和居住地，不在这三条路线里。</p>

@@ -10,7 +10,17 @@ const emit=defineEmits(['result','save-about','save-preferences','workspace-save
 const stage=ref(''),goal=ref(''),career=ref(''),targetCareer=ref('');
 const profile=computed(()=>({career:props.personalProfile?.career ?? props.answers[0],stage:props.personalProfile?.stage ?? '',goal:props.answers[3]}));
 watch(()=>profile.value.stage,value=>{stage.value=value},{immediate:true});
-watch(()=>profile.value.goal,value=>{goal.value=value},{immediate:true});
+const customGoalOption='custom';
+const customGoal=ref('');
+watch(()=>profile.value.goal,value=>{
+  const custom=Boolean(value)&&!props.goals.includes(value);
+  goal.value=custom?customGoalOption:(value||'');
+  customGoal.value=custom?value:'';
+},{immediate:true});
+function saveAbout(){
+  const selectedGoal=goal.value===customGoalOption?customGoal.value.trim():goal.value;
+  emit('save-about',{stage:stage.value,goal:selectedGoal,career:career.value,targetCareer:targetCareer.value});
+}
 watch(()=>props.personalProfile?.career,value=>{career.value=value??''},{immediate:true});
 watch(()=>props.personalProfile?.targetCareer,value=>{targetCareer.value=value??''},{immediate:true});
 const pathLabels={
@@ -465,13 +475,14 @@ defineExpose({applyDecisionSuggestion,flushWorkspace});
 <button v-if="!ready || blocked" class="secondary" type="button" :disabled="syncing" @click="pullWorkspace">{{blocked?'重新读取服务器版本（放弃本次修改）':'重试读取账号数据'}}</button>
 <button v-else-if="!syncing" class="secondary" type="button" @click="saveWorkspace">保存预算、目标和账本</button>
 <button v-if="ready && !blocked && legacyItems.length && !ledger.length" class="secondary" type="button" @click="importLegacy">导入此设备的旧账本（{{legacyItems.length}} 笔）</button>
-<div :inert="!ready || clearing || undefined"><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
+<div :inert="!ready || clearing || undefined"><form v-if="personal" class="panel" @submit.prevent="saveAbout">
   <div class="panel-head"><h3>关于你</h3></div>
   <div class="profile-grid">
     <CareerSelect v-model="career" label="当前职业" :disabled="savingProfile"/>
     <CareerSelect v-model="targetCareer" label="目标职业" :disabled="savingProfile"/>
     <label>人生阶段<select v-model="stage" :disabled="savingProfile"><option value="">请选择</option><option v-for="item in stages" :key="item">{{item}}</option></select></label>
-    <label>未来目标<select v-model="goal" :disabled="savingProfile"><option value="">请选择</option><option v-for="item in goals" :key="item">{{item}}</option></select></label>
+    <label>未来目标<select v-model="goal" :disabled="savingProfile"><option value="">请选择</option><option v-for="item in goals" :key="item">{{item}}</option><option :value="customGoalOption">自定义目标（手动填写）</option></select></label>
+    <label v-if="goal===customGoalOption">自定义目标<input v-model="customGoal" maxlength="100" required pattern=".*\S.*" title="请输入你的未来目标" placeholder="例如：积累两年工作经验后回深圳发展" :disabled="savingProfile"></label>
   </div>
   <p v-if="profileMessage" :class="profileMessage==='资料已保存'?'hint':'error'" role="status">{{profileMessage}}</p>
   <div class="toolbar"><button class="secondary" :disabled="savingProfile">保存关于你</button></div>
