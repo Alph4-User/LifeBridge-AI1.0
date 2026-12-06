@@ -33,8 +33,14 @@ test('account workspace survives a new login and database reopen, isolates users
   const snapshot={version:empty.version,budget:{paths,autoDeductions:{hk:false,sz:false,cross:false},editedSalaries:['sz']},goal:{name:'学费',amount:85000},items:[{name:'兼职',amount:400,kind:'income',freq:'monthly',paths:['cross']}]};
   assert.equal((await call('/api/workspace',a,{...snapshot,goal:{name:'invalid',amount:-1}})).status,400);
   assert.equal((await call('/api/workspace',b,snapshot)).status,409);
-  const saved=await call('/api/workspace',a,snapshot);
+  const withRetry={...snapshot,requestId:'test-save-1234567890'};
+  const saved=await call('/api/workspace',a,withRetry);
   assert.equal(saved.status,200);
+  // Retry after the commit succeeded but its response was lost.
+  const retry=await call('/api/workspace',a,withRetry);
+  assert.equal(retry.status,200);
+  assert.deepEqual(retry.data,saved.data);
+  assert.equal((await call('/api/workspace',a,{...withRetry,items:[]})).status,409);
   assert.equal((await call('/api/workspace',a,snapshot)).status,409);
   assert.deepEqual((await call('/api/workspace',b)).data.items,[]);
   closeAccountDatabase();
@@ -78,11 +84,20 @@ test('account workspace survives a new login and database reopen, isolates users
   const savedPlan=await call('/api/career/timeline',a,{...settings,mode:'offline',version:draft.version});
   assert.equal(savedPlan.status,200);
   const task=savedPlan.data.plan.tasks[0];
-  assert.equal((await call('/api/career/progress',a,{id:task.id,done:true,generatedAt:savedPlan.data.plan.generatedAt})).status,200);
+  const progressRequest={id:task.id,done:true,generatedAt:savedPlan.data.plan.generatedAt,version:savedPlan.data.version};
+  const beforeProgress=(await call('/api/workspace',fresh)).data;
+  assert.equal((await call('/api/career/progress',a,progressRequest)).status,200);
+  assert.equal((await call('/api/career/progress',fresh,{...progressRequest,done:false})).status,409);
+  assert.equal((await call('/api/my-data/erase',fresh,{version:beforeProgress.version,careerVersion:beforeProgress.careerVersion})).status,409);
   assert.equal((await call('/api/career/timeline',fresh)).data.progress[task.id],true);
   await call('/api/account/profile',b,{profile,answers:['','','','','']});
   assert.equal((await call('/api/career/timeline',b)).data.draft,null);
-  assert.equal((await call('/api/my-data/erase',a,{})).status,200);
+  assert.equal((await call('/api/my-data/erase',a,{})).status,409);
+  const latest=(await call('/api/workspace',a)).data;
+  assert.equal((await call('/api/my-data/erase',a,{version:empty.version,careerVersion:latest.careerVersion})).status,409);
+  assert.deepEqual((await call('/api/workspace',fresh)).data,latest);
+  assert.equal((await call('/api/my-data/erase',a,{version:latest.version,careerVersion:latest.careerVersion})).status,200);
+  assert.equal((await call('/api/workspace',a,withRetry)).status,409);
   const erased=(await call('/api/workspace',fresh)).data;
   assert.deepEqual(erased.items,[]);
   assert.equal(erased.canImportLedger,false);

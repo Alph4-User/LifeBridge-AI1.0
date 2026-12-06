@@ -201,8 +201,8 @@ function moveLedgerItem(i,month){const it=ledger[i];if(!it||it.freq==='monthly'|
 function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
 const goalSettings=reactive({name:'',amount:''});
 const syncNote=ref('正在读取账号数据…'),erasing=ref(false),ready=ref(false),syncing=ref(false);
-const blocked=ref(false),legacyItems=ref([]);
-let version, lastSaved, hasSavedBudget=false, importedLegacy=false, saveTimer, eraseTimer, savingRequest, readingRequest;
+const blocked=ref(false),clearing=ref(false),legacyItems=ref([]);
+let version, careerVersion, pendingSave, lastSaved, hasSavedBudget=false, importedLegacy=false, saveTimer, eraseTimer, savingRequest, readingRequest;
 function budgetSnapshot(){
   return {
     paths:paths.map(p=>({id:p.id,...Object.fromEntries(BUDGET_FIELDS.filter(k=>k in p).map(k=>[k,p[k]]))})),
@@ -234,6 +234,8 @@ function applyWorkspace(data){
   hasSavedBudget=!!data.budget;
   importedLegacy=false;
   version=data.version;
+  careerVersion=data.careerVersion;
+  pendingSave=null;
   legacyItems.value=data.canImportLedger?loadLedger(ledgerOwner.value):[];
   lastSaved=JSON.stringify(snapshot());
 }
@@ -260,7 +262,7 @@ function saveWorkspace(){
 }
 async function flushWorkspace(){
   if(!ready.value)return true;
-  while(JSON.stringify(snapshot())!==lastSaved){
+  while(pendingSave||JSON.stringify(snapshot())!==lastSaved){
     const inFlight=savingRequest;
     if(inFlight){await inFlight;continue}
     if(!await saveWorkspace())return false;
@@ -270,18 +272,25 @@ async function flushWorkspace(){
 async function writeWorkspace(){
   clearTimeout(saveTimer);
   if(!ready.value||syncing.value||blocked.value||disposed)return;
-  const data=snapshot(), body=JSON.stringify(data);
-  if(body===lastSaved)return;
-  if(data.goal&&(!Number.isFinite(data.goal.amount)||data.goal.amount<=0||data.goal.amount>1e9)){
-    syncNote.value='存钱目标需要有效金额，修改暂未保存';return;
+  if(!pendingSave){
+    const data=snapshot();
+    if(JSON.stringify(data)===lastSaved)return;
+    if(data.goal&&(!Number.isFinite(data.goal.amount)||data.goal.amount<=0||data.goal.amount>1e9)){
+      syncNote.value='存钱目标需要有效金额，修改暂未保存';return;
+    }
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    const requestId=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+    pendingSave={payload:{version,requestId,...data},snapshot:JSON.stringify(data)};
   }
+  const attempt=pendingSave;
   syncing.value=true;syncNote.value='正在保存到账号…';
   try{
-    const saved=await api('/api/workspace',{version,...data});
+    const saved=await api('/api/workspace',attempt.payload);
     if(disposed)return;
+    pendingSave=null;
     version=saved.version;
     hasSavedBudget=!!saved.budget;
-    lastSaved=body;
+    lastSaved=attempt.snapshot;
     if(!saved.canImportLedger)legacyItems.value=[];
     if(importedLegacy&&saved.items.length){
       importedLegacy=false;
@@ -292,8 +301,9 @@ async function writeWorkspace(){
     if(JSON.stringify(snapshot())!==lastSaved)saveTimer=setTimeout(saveWorkspace,250);
     return true;
   }catch(e){
+    if(e.status && e.status<500)pendingSave=null;
     blocked.value=e.status===409;
-    syncNote.value=blocked.value?'其他设备已保存更新。请重新读取账号数据；本次修改尚未保存。':'修改暂未保存：'+e.message;
+    syncNote.value=blocked.value?'其他设备已保存更新。请重新读取账号数据；本次修改尚未保存。':pendingSave?'保存结果尚未确认，请重试保存。':'修改暂未保存：'+e.message;
   }finally{syncing.value=false}
 }
 function importLegacy(){
@@ -302,26 +312,32 @@ function importLegacy(){
   ledger.push(...legacyItems.value);
 }
 async function eraseMyData(){
-  if(!ready.value||syncing.value)return;
+  if(!ready.value||syncing.value||blocked.value)return;
   if(!erasing.value){erasing.value=true;eraseTimer=setTimeout(()=>{erasing.value=false},6000);return}
   clearTimeout(eraseTimer);clearTimeout(saveTimer);
-  erasing.value=false;syncing.value=true;
+  erasing.value=false;syncing.value=true;clearing.value=true;
   try{
-    await api('/api/my-data/erase',{});
+    const cleared=await api('/api/my-data/erase',{version,careerVersion});
+    if(disposed)return;
     saveLedger(ledgerOwner.value,[]);
-    await pullWorkspace();
-    if(ready.value)syncNote.value='已清空账号预算、存钱目标、账本和时间线';
-  }catch(e){syncNote.value='清空失败：'+e.message}
-  finally{syncing.value=false}
+    applyWorkspace(cleared);
+    emit('workspace-saved',cleared.version);
+    calculate();
+    syncNote.value='已清空账号预算、存钱目标、账本和时间线';
+  }catch(e){
+    blocked.value=e.status===409||!e.status||e.status>=500;
+    syncNote.value=e.status===409?e.message:blocked.value?'清空结果尚未确认，请重新读取账号数据。':'清空失败：'+e.message;
+  }finally{syncing.value=false;clearing.value=false}
+
 }
 watch(()=>JSON.stringify(snapshot()),body=>{
-  if(!ready.value||body===lastSaved||blocked.value)return;
+  if(!ready.value||(!pendingSave&&body===lastSaved)||blocked.value)return;
   clearTimeout(saveTimer);
   syncNote.value='修改待保存';
   saveTimer=setTimeout(saveWorkspace,450);
 });
 function warnUnsaved(event){
-  if(ready.value&&JSON.stringify(snapshot())!==lastSaved){event.preventDefault();event.returnValue=''}
+  if(ready.value&&(pendingSave||JSON.stringify(snapshot())!==lastSaved)){event.preventDefault();event.returnValue=''}
 }
 onMounted(()=>window.addEventListener('beforeunload',warnUnsaved));
 onBeforeUnmount(()=>{
@@ -449,7 +465,7 @@ defineExpose({applyDecisionSuggestion,flushWorkspace});
 <button v-if="!ready || blocked" class="secondary" type="button" :disabled="syncing" @click="pullWorkspace">{{blocked?'重新读取服务器版本（放弃本次修改）':'重试读取账号数据'}}</button>
 <button v-else-if="!syncing" class="secondary" type="button" @click="saveWorkspace">保存预算、目标和账本</button>
 <button v-if="ready && !blocked && legacyItems.length && !ledger.length" class="secondary" type="button" @click="importLegacy">导入此设备的旧账本（{{legacyItems.length}} 笔）</button>
-<div :inert="!ready || undefined"><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
+<div :inert="!ready || clearing || undefined"><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
   <div class="panel-head"><h3>关于你</h3></div>
   <div class="profile-grid">
     <CareerSelect v-model="career" label="当前职业" :disabled="savingProfile"/>
@@ -568,7 +584,7 @@ defineExpose({applyDecisionSuggestion,flushWorkspace});
   <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem" @update-item="updateLedgerItem" @move-item="moveLedgerItem"/>
   </template>
 </section>
-<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts" :goal="goalSettings"/></details><aside v-if="ready" class="privacy-note" aria-label="数据说明"><p><b>你填的数据怎么用</b>：预算、账本和存钱目标保存在账号里，用于比较和模拟。预算中的预填数字是可编辑的情境假设。财务数据不会随顾问请求发给知乎。</p><button v-if="ledgerOwner" :disabled="syncing" type="button" class="privacy-erase" :class="{ask:erasing}" @click="eraseMyData">{{erasing?'再点一次确认：删除预算、存钱目标、账本和时间线':'清空预算、目标、账本和时间线'}}</button></aside></div>
+<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts" :goal="goalSettings"/></details><aside v-if="ready" class="privacy-note" aria-label="数据说明"><p><b>你填的数据怎么用</b>：预算、账本和存钱目标保存在账号里，用于比较和模拟。预算中的预填数字是可编辑的情境假设。财务数据不会随顾问请求发给知乎。</p><button v-if="ledgerOwner" :disabled="syncing||blocked" type="button" class="privacy-erase" :class="{ask:erasing}" @click="eraseMyData">{{erasing?'再点一次确认：删除预算、存钱目标、账本和时间线':'清空预算、目标、账本和时间线'}}</button></aside></div>
 
 </section></template>
 <style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:13px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}.year-sim-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.year-sim-bar h3{margin:0;font-size:17px}

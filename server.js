@@ -58,7 +58,7 @@ if(url.pathname==='/api/ledger'||url.pathname==='/api/my-data/erase'){
  if(req.method==='GET'&&url.pathname==='/api/ledger')return json(res,200,ledgers.get(uid));
  if(req.method!=='POST'||req.headers['content-type']?.split(';')[0]!=='application/json')return json(res,405,{error:'请求方式无效'});
  const input=await readJson(req,24000);
- if(url.pathname==='/api/my-data/erase')return json(res,200,ledgers.erase(uid));
+ if(url.pathname==='/api/my-data/erase')return json(res,200,require('./lib/account-workspace').store().erase(uid,input));
  try{return json(res,200,await ledgers.save(uid,input.items))}catch(e){if(e.status===400||e.status===409)throw new SearchError(e.message,e.status);throw e}
 }
 if(url.pathname==='/api/career/timeline'||url.pathname==='/api/career/progress'||url.pathname==='/api/career/draft'){
