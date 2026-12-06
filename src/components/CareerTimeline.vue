@@ -160,7 +160,13 @@ const fmt=date=>date.slice(5).replace('-',' / ')
      <div class="ct-reward"><span><EventIcon name="coin" :size="22" bare/> 成长钱包 <b>{{wallet?.balance??"—"}} 金币</b></span><span>今日职业奖励 <b>{{wallet?.today?.career?.used??"—"}} / 4</b></span><button class="secondary" @click="windowWallet()">查看钱包</button><p role="status">{{rewardNotice||"每项第一次完成 +1 金币，一天最多 4 项；反复勾不算。"}}</p></div>
      <p class="ct-muted">{{plan.settings.cities.join(' / ')}} · {{plan.settings.industry}} · {{plan.settings.jobType}}<template v-if="plan.settings.season&&plan.settings.season!=='全年'"> · {{plan.settings.season}}</template> · 生成于 {{plan.settings.today}}</p>
      <p class="ct-muted">{{plan.notice}}</p>
-     <div v-if="plan.mode==='live'" class="ct-search-summary" role="status"><div><strong>{{retrieved}}</strong><small>搜到的条数（含重复）</small></div><div><strong>{{matched}}</strong><small>匹配资料</small></div><div><strong>{{references}}</strong><small>待核对参考</small></div></div><p v-if="plan.mode==='live'" class="ct-muted">{{successful}} 组搜索已响应<span v-if="failed"> · 部分服务失败</span>。{{!successful?'搜索没成功，点开看看原因。':!retrieved?'搜索成功了，但没有结果。':!matched?'找到一些资料，但没有完全对得上的，可以看看参考。':'找到了相关资料，招聘日期还是要自己核对。'}}</p>
+     <div class="ct-search-summary" role="status">
+      <div><strong>{{plan.mode==='live'?retrieved:'未检索'}}</strong><small>搜到的条数（含重复）</small></div>
+      <div><strong>{{plan.mode==='live'?matched:'未检索'}}</strong><small>匹配资料</small></div>
+      <div><strong>{{plan.mode==='live'?references:'未检索'}}</strong><small>待核对参考</small></div>
+     </div>
+     <p v-if="plan.mode==='live'" class="ct-muted">{{successful}} 组搜索已响应<span v-if="failed"> · 部分服务失败</span>。{{!successful?'搜索没成功，点开看看原因。':!retrieved?'搜索成功了，但没有结果。':!matched?'找到一些资料，但没有完全对得上的，可以看看参考。':'找到了相关资料，招聘日期还是要自己核对。'}}</p>
+     <p v-else class="ct-muted">点「联网搜一下再生成」可查看检索条数。</p>
      <details v-if="plan.providers.length"><summary>查看检索结果状态</summary><div v-for="(p,i) in plan.providers" :key="i" class="ct-service"><span>{{p.city||''}} {{providerNames[p.provider]}}</span><span>{{p.status==='ok'?'已响应':p.status==='empty'?'无结果':p.status==='skipped'?'未调用':'失败'}}{{p.retrieved!==undefined?' · '+p.retrieved+' 条':''}}</span><small v-if="p.matched!==undefined">匹配 {{p.matched}} · 待核对 {{p.references||0}}</small><small v-if="p.error">{{p.error}}</small><small v-for="(a,j) in p.attempts||[]" :key="j">{{a.query}} — {{a.error||((a.retrieved||0)+' 条')}}</small></div></details>
     </div>
     <div v-if="priority.length" class="ct-card ct-priority"><small>先做这几件事 · {{plan.prioritySource}}</small><h2>近期优先事项</h2><div v-for="t in priority" :key="t.id" class="ct-priority-row"><span>{{t.title}}</span><span>{{t.date}}</span></div></div>
@@ -266,7 +272,7 @@ const fmt=date=>date.slice(5).replace('-',' / ')
 .ct-progress{padding:0;overflow:hidden;border:0;background:linear-gradient(120deg,#1f5348,#2f6b52 60%,#5b8d5f);color:#fff7e6;box-shadow:0 10px 26px rgba(31,83,72,.25)}
 .ct-quest{display:flex;align-items:center;gap:22px;padding:24px 26px 16px;flex-wrap:wrap}
 .ct-ring{position:relative;width:132px;height:132px;flex:none}.ct-ring svg{width:100%;height:100%}.rg-bg{fill:none;stroke:rgba(255,255,255,.22);stroke-width:12}.rg-fg{fill:none;stroke:#ffd777;stroke-width:12;stroke-linecap:round;transition:stroke-dashoffset .6s}
-.ct-ring strong{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;font-weight:900;color:#fff;line-height:1}.ct-ring strong small{font-size:18px;color:#ffe9b0;margin-left:2px;display:inline}
+.ct-ring strong{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;font-size:40px;font-weight:900;color:#fff;line-height:1}.ct-ring strong small{font-size:18px;color:#ffe9b0;margin-left:2px;display:inline;line-height:1}
 .ct-quest-main{flex:1;min-width:240px}.ct-quest-tag{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.16);padding:5px 14px;border-radius:99px;font-size:16px;font-weight:700;color:#ffe9b0}
 .ct-progress .ct-quest-main h2{font-size:clamp(30px,4vw,42px);margin:10px 0 4px;color:#fff;line-height:1.1}.ct-quest-main h2 i{font-style:normal;font-size:.6em;color:#cfe3d2;font-weight:700}
 .ct-nudge{margin:4px 0 12px;font-size:18px;font-weight:700;color:#fff7e6}
