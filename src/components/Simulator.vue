@@ -214,7 +214,7 @@ function moveLedgerItem(i,yearMonth){
 function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
 const goalSettings=reactive({name:'',amount:''});
 const syncNote=ref('正在读取账号数据…'),erasing=ref(false),ready=ref(false),syncing=ref(false);
-const blocked=ref(false),clearing=ref(false),legacyItems=ref([]);
+const blocked=ref(false),clearing=ref(false),legacyItems=ref([]),saveFailed=ref(false);
 let version, careerVersion, pendingSave, lastSaved, hasSavedBudget=false, importedLegacy=false, saveTimer, eraseTimer, savingRequest, readingRequest;
 function budgetSnapshot(){
   return {
@@ -257,7 +257,7 @@ function pullWorkspace(){
   return readingRequest;
 }
 async function readWorkspace(){
-  ready.value=false;blocked.value=false;clearTimeout(saveTimer);
+  ready.value=false;blocked.value=false;saveFailed.value=false;clearTimeout(saveTimer);
   syncNote.value='正在读取账号数据…';
   try{
     const data=await api('/api/workspace');
@@ -265,7 +265,7 @@ async function readWorkspace(){
     applyWorkspace(data);
     emit('workspace-saved',data.version);
     ready.value=true;
-    syncNote.value=data.budget||data.goal||data.items.length?'已读取账号数据':'账号暂无已保存预算、目标或账本';
+    syncNote.value=data.budget||data.goal||data.items.length?'已同步至账号，修改后自动保存':'预算、目标和账本将自动保存至账号';
     calculate();
   }catch(e){syncNote.value='读取账号数据失败：'+e.message}
 }
@@ -296,7 +296,7 @@ async function writeWorkspace(){
     pendingSave={payload:{version,requestId,...data},snapshot:JSON.stringify(data)};
   }
   const attempt=pendingSave;
-  syncing.value=true;syncNote.value='正在保存到账号…';
+  syncing.value=true;saveFailed.value=false;syncNote.value='正在保存…';
   try{
     const saved=await api('/api/workspace',attempt.payload);
     if(disposed)return;
@@ -309,13 +309,14 @@ async function writeWorkspace(){
       importedLegacy=false;
       saveLedger(ledgerOwner.value,[]);
     }
-    syncNote.value='已保存到账号';
+    syncNote.value='已自动保存至账号';
     emit('workspace-saved',saved.version);
     if(JSON.stringify(snapshot())!==lastSaved)saveTimer=setTimeout(saveWorkspace,250);
     return true;
   }catch(e){
     if(e.status && e.status<500)pendingSave=null;
     blocked.value=e.status===409;
+    saveFailed.value=!blocked.value;
     syncNote.value=blocked.value?'其他设备已保存更新。请重新读取账号数据；本次修改尚未保存。':pendingSave?'保存结果尚未确认，请重试保存。':'修改暂未保存：'+e.message;
   }finally{syncing.value=false}
 }
@@ -334,6 +335,7 @@ async function eraseMyData(){
     if(disposed)return;
     saveLedger(ledgerOwner.value,[]);
     applyWorkspace(cleared);
+    saveFailed.value=false;
     emit('workspace-saved',cleared.version);
     calculate();
     syncNote.value='已清空账号预算、存钱目标、账本和时间线';
@@ -346,7 +348,8 @@ async function eraseMyData(){
 watch(()=>JSON.stringify(snapshot()),body=>{
   if(!ready.value||(!pendingSave&&body===lastSaved)||blocked.value)return;
   clearTimeout(saveTimer);
-  syncNote.value='修改待保存';
+  saveFailed.value=false;
+  syncNote.value='修改后自动保存…';
   saveTimer=setTimeout(saveWorkspace,450);
 });
 function warnUnsaved(event){
@@ -476,7 +479,7 @@ defineExpose({applyDecisionSuggestion,flushWorkspace});
 
 </script><template><section id="sim" class="section"><p class="hint" role="status">{{syncNote}}</p>
 <button v-if="!ready || blocked" class="secondary" type="button" :disabled="syncing" @click="pullWorkspace">{{blocked?'重新读取服务器版本（放弃本次修改）':'重试读取账号数据'}}</button>
-<button v-else-if="!syncing" class="secondary" type="button" @click="saveWorkspace">保存预算、目标和账本</button>
+<button v-else-if="saveFailed && !syncing" class="secondary" type="button" @click="saveWorkspace">重试保存</button>
 <button v-if="ready && !blocked && legacyItems.length && !ledger.length" class="secondary" type="button" @click="importLegacy">导入此设备的旧账本（{{legacyItems.length}} 笔）</button>
 <div :inert="!ready || clearing || undefined"><form v-if="personal" class="panel" @submit.prevent="saveAbout">
   <div class="panel-head"><h3>关于你</h3></div>
