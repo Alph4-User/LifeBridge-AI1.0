@@ -1,2 +1,3 @@
-export async function api(url,data){const r=await fetch(url,data===undefined?{method:'GET'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const x=await r.json();if(!r.ok)throw Error(x.error||'请求失败');return x}
+import {accountFetch} from './lib/account-fetch.js';
+export async function api(url,data){const r=await accountFetch(url,data===undefined?{method:'GET'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const x=await r.json();if(!r.ok)throw Object.assign(Error(x.error||'请求失败'),{status:r.status});return x}
 export const fmt=v=>Math.round(v).toLocaleString('zh-CN');

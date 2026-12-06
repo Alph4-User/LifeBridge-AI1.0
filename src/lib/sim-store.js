@@ -1,3 +1,4 @@
+import {accountFetch} from './account-fetch.js';
 // One place that holds the simulation's numbers for every component. They are loaded from the
 // backend (/api/sim-params) so a data refresh does not need a new frontend build; the copy bundled
 // with the page is used until the server answers, and whenever it cannot be reached.
@@ -11,7 +12,7 @@ let loading = null
 export function loadSimParams() {
   loading ??= (async () => {
     try {
-      const r = await fetch('/api/sim-params', {credentials: 'same-origin'})
+      const r = await accountFetch('/api/sim-params', {credentials: 'same-origin'})
       if (!r.ok) return
       const d = await r.json()
       // refuse anything that does not rebuild into a complete parameter set

@@ -1,3 +1,4 @@
+import {accountFetch} from './account-fetch.js';
 import './lifebridge-pet.js';
 import * as scenery from './pet-scenery.js';
 
@@ -28,6 +29,7 @@ export function mountLifeBridgePet(root = document.getElementById('app')) {
       parent: document.body, background: root, theme: 'light',
       scenery,
       missionsEnabled:key!=='lifebridge-pet-v1',
+      accountFetch,
       accountWallet:key!=='lifebridge-pet-v1',
       onMissionNavigate:()=>{if(shell)window.dispatchEvent(new CustomEvent('lifebridge-open-decision'));else window.location.assign('/');}
     });
@@ -37,7 +39,7 @@ export function mountLifeBridgePet(root = document.getElementById('app')) {
   if (shell) observer.observe(shell, { attributes: true, attributeFilter: ['class', 'inert'] });
   const resizeObserver = nav && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(sync) : null;
   resizeObserver?.observe(nav);
-  async function refreshAccount(){const id=++generation;try{const response=await fetch('/api/account/session',{cache:'no-store'});if(!response.ok)throw Error('session unavailable');const data=await response.json();if(id===generation)mount(data.petStorageId,!!data.profile)}catch{if(id===generation&&!pet)mount(null)}}
+  async function refreshAccount(){const id=++generation;try{const response=await accountFetch('/api/account/session',{cache:'no-store'});if(!response.ok)throw Error('session unavailable');const data=await response.json();if(id===generation)mount(data.petStorageId,!!data.profile)}catch{if(id===generation&&!pet)mount(null)}}
   const onAccount=event=>{generation++;mount(event.detail?.petStorageId,!!event.detail?.hasProfile)};
   const onPageShow=event=>{if(event.persisted)refreshAccount()};
   const onMission=event=>{if(pet&&currentKey!=='lifebridge-pet-v1')pet.completeMission(event.detail?.id)};

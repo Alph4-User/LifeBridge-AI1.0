@@ -5,31 +5,37 @@ import CareerSelect from './CareerSelect.vue';
 import ZhihuBudget from './ZhihuBudget.vue';
 import {estimateDeductions} from '../tax.mjs';
 import {loadLedger,saveLedger,monthlyAverage,validItem} from '../ledger.mjs';
-const emit=defineEmits(['result','save-about','save-preferences']);const props=defineProps({answers:{type:Array,default:()=>[]},personalProfile:Object,stages:Array,goals:Array,savingProfile:Boolean,profileMessage:String,preferenceMessage:String,owner:{type:String,default:''}});
+import {BUDGET_FIELDS,currentPath,sharedPath,pathSalary as budgetSalary,comparisonPaths,defaultBudget,legacyWeight} from '../budget.mjs';
+const emit=defineEmits(['result','save-about','save-preferences','workspace-saved']);const props=defineProps({answers:{type:Array,default:()=>[]},personalProfile:Object,stages:Array,goals:Array,savingProfile:Boolean,profileMessage:String,preferenceMessage:String,owner:{type:String,default:''}});
 const stage=ref(''),goal=ref(''),career=ref(''),targetCareer=ref('');
 const profile=computed(()=>({career:props.personalProfile?.career ?? props.answers[0],stage:props.personalProfile?.stage ?? '',goal:props.answers[3]}));
 watch(()=>profile.value.stage,value=>{stage.value=value},{immediate:true});
 watch(()=>profile.value.goal,value=>{goal.value=value},{immediate:true});
 watch(()=>props.personalProfile?.career,value=>{career.value=value??''},{immediate:true});
 watch(()=>props.personalProfile?.targetCareer,value=>{targetCareer.value=value??''},{immediate:true});
-const paths=reactive([{id:'hk',name:'留港工作生活',sub:'香港工作 · 香港居住',currency:'HKD',salary:25000,rent:9000,other:5500,deductions:1800,travel:600,rate:.92,minutes:60},{id:'sz',name:'深圳工作生活',sub:'深圳工作 · 深圳居住',currency:'RMB',salary:18000,rent:3500,other:4000,deductions:1800,travel:400,rate:1,minutes:50},{id:'cross',name:'跨境通勤',sub:'香港工作 · 深圳居住',currency:'HKD',salary:25000,other:4800,deductions:1800,travel:2400,rate:.92,minutes:180}]);const keys={salary:'月薪',rent:'月租',other:'其他月支出',deductions:'税费及扣款',travel:'月通勤费用',rate:'汇率 RMB / 本币',minutes:'每日往返分钟'};const rows=ref([]),error=ref(''),busy=ref(false),dirty=ref(true);const leaders=computed(()=>rows.value.filter(r=>r.score===Math.max(...rows.value.map(row=>row.score))));
+const pathLabels={
+  hk:{name:'留港工作生活',sub:'香港工作 · 香港居住',currency:'HKD'},
+  sz:{name:'深圳工作生活',sub:'深圳工作 · 深圳居住',currency:'RMB'},
+  cross:{name:'跨境通勤',sub:'香港工作 · 深圳居住',currency:'HKD'}
+};
+const initialBudget=defaultBudget();
+const paths=reactive(initialBudget.paths.map(p=>({...p,...pathLabels[p.id]})));
+const keys={salary:'月薪',rent:'月租',other:'其他月支出',deductions:'税费及扣款',travel:'月通勤费用',rate:'汇率 RMB / 本币',minutes:'每日往返分钟'};const rows=ref([]),error=ref(''),busy=ref(false),dirty=ref(true);const leaders=computed(()=>rows.value.filter(r=>r.score===Math.max(...rows.value.map(row=>row.score))));
 const balanceBarFullWidth=30000;
 const calculatedPaths=ref([]);
 const YEAR_KEY='lifebridge.yearsim.hidden'
 const yearHidden=ref(false);try{yearHidden.value=localStorage.getItem(YEAR_KEY)==='1'}catch{}
 function toggleYearSim(){yearHidden.value=!yearHidden.value;try{localStorage.setItem(YEAR_KEY,yearHidden.value?'1':'0')}catch{}}
 const personal=props.personalProfile;
-const currentId={'香港/香港':'hk','深圳/深圳':'sz','香港/深圳':'cross'}[[personal?.work,personal?.home].join('/')];
-const usdRate=7.2; // Budget assumption in RMB per USD.
-const hkRate=paths[0].rate;
-const sharedId={hk:'cross',cross:'hk'}[currentId];
-const customOffer=ref(null);
+const currentId=currentPath(personal);
+const sharedId=sharedPath(currentId);
 const editedSalaries=reactive(new Set());
 const offerDraft=ref(null),offerError=ref('');
-function editOffer(input){
+function editOffer(path,input){
   offerDraft.value=input.value;
   if(input.value!==''&&input.validity.valid){
-    customOffer.value=input.valueAsNumber;
+    path.salary=input.valueAsNumber;
+    editedSalaries.add(path.id);
     offerError.value='';
   }
 }
@@ -37,10 +43,8 @@ function validateOffer(input){
   offerError.value=input.value===''?'请填写月薪金额。':input.validity.valid?'':'请输入有效月薪金额。';
 }
 const factors=['每月结余','通勤时间','职业成长','长期身份规划'];
-const savedWeight=personal?.weight;
-const legacyWeight=Number.isInteger(savedWeight)&&savedWeight>=0&&savedWeight<=100?savedWeight:(props.answers[3]==='生活质量'?25:
-  ['希望积累储蓄','需要尽快经济独立'].includes(props.answers[2])?75:50);
-const weights=ref(personal?.preferences?.weights.slice() ?? [legacyWeight,100-legacyWeight,0,0]);
+const initialWeight=legacyWeight(personal,props.answers);
+const weights=ref(personal?.preferences?.weights.slice() ?? [initialWeight,100-initialWeight,0,0]);
 const ratings=ref(personal?.preferences?.ratings.map(scores=>scores.slice()) ??
   [[null,null,null],[null,null,null]]);
 const missing=(index)=>paths.filter((_,i)=>ratings.value[index][i]===null).map(p=>p.name);
@@ -61,7 +65,7 @@ function changeRating(factor,path,value){
   if(value===''&&weights.value[factor+2])changeWeight(factor+2,0);
 }
 // Tax and mandatory deductions follow the salary automatically until the user types their own value.
-const autoDeductions=reactive({hk:true,sz:true,cross:true});
+const autoDeductions=reactive(initialBudget.autoDeductions);
 const deductionEstimate=p=>estimateDeductions(p.id,pathSalary(p));
 function syncDeductions(){
   for(const p of paths)if(autoDeductions[p.id]){
@@ -78,9 +82,9 @@ watch(()=>paths.map(p=>pathSalary(p)),syncDeductions,{immediate:true});
 // What the one-year simulation needs to know about a path, all in RMB per month.
 function cashContext(id){
   const p=paths.find(x=>x.id===id);if(!p)return null
-  const rate=p.currency==='HKD'?p.rate:1,salary=pathSalary(p)
+  const rate=p.rate,salary=pathSalary(p)
   const tax=p.id==='sz'||!autoDeductions[p.id]?0:(deductionEstimate(p).parts.find(x=>x.label.startsWith('薪俸税'))?.amount||0)
-  return {path:p.id,salary:(salary-(p.deductions||0))*rate,rent:p.id==='hk'?p.rent*rate:paths[1].rent,living:(p.other||0)*rate,hkTax:tax*rate,moving:p.id!==currentId,items:ledger,ledgerNet:ledgerFor(p).net}
+  return {path:p.id,salary:(salary-(p.deductions||0))*rate,rent:p.id==='cross'?paths[1].rent:p.rent*rate,living:(p.other||0)*rate,hkTax:tax*rate,moving:p.id!==currentId,items:ledger,ledgerNet:ledgerNet(p.id)}
 }
 const ledgerContexts=computed(()=>Object.fromEntries(paths.map(p=>[p.id,cashContext(p.id)])));
 function preferences(){
@@ -97,19 +101,14 @@ function reason(row){
 const calculatedPreferences=ref(null);
 
 function usesProfileSalary(path){
-  return path.id===currentId||(path.id===sharedId&&customOffer.value===null);
+  return path.id===currentId||(path.id===sharedId&&!editedSalaries.has(path.id));
 }
 function salarySource(path){
   if(path.id===currentId)return '个人资料';
-  if(path.id===sharedId)return customOffer.value===null?'沿用当前工资':'自定义假设';
+  if(path.id===sharedId)return editedSalaries.has(path.id)?'自定义假设':'沿用当前工资';
   return editedSalaries.has(path.id)?'自定义假设':'可编辑假设';
 }
-function pathSalary(path){
-  if(!usesProfileSalary(path))return path.id===sharedId?customOffer.value:path.salary;
-  if(personal.currency==='USD')return personal.salary*usdRate/(path.currency==='HKD'?path.rate:1);
-  if(personal.currency===path.currency)return personal.salary;
-  return path.currency==='HKD'?personal.salary/path.rate:personal.salary*hkRate;
-}
+function pathSalary(path){return budgetSalary(path,paths,personal,[...editedSalaries])}
 const referencePaths=computed(()=>paths.map(p=>({
   ...p,isCurrent:p.id===currentId,conversionRate:p.currency==='HKD'?p.rate:paths[0].rate,salary:pathSalary(p),rent:p.id==='hk'?p.rent:paths[1].rent
 })));
@@ -117,14 +116,9 @@ function applyReference(id,values){
   const path=paths.find(p=>p.id===id);
   if(!path)return;
   if(id!==currentId&&values.salary!==undefined){
-    if(id===sharedId){
-      customOffer.value=values.salary;
-      offerDraft.value=String(values.salary);
-      offerError.value='';
-    }else{
-      path.salary=values.salary;
-      editedSalaries.add(id);
-    }
+    path.salary=values.salary;
+    editedSalaries.add(id);
+    if(id===sharedId){offerDraft.value=String(values.salary);offerError.value=''}
   }
   if(values.rent!==undefined)(id==='hk'?path:paths[1]).rent=values.rent;
   if(values.other!==undefined)path.other=values.other;
@@ -197,63 +191,172 @@ const controlText=(control,value)=>control.key==='rent'
 
 // "我的账本": the user's own extra items, shared by the comparison, the 12-month view and the goal.
 const ledgerOwner=computed(()=>props.owner||'');
-const ledger=reactive(loadLedger(ledgerOwner.value));
-function addLedgerItem(item){if(validItem(item)&&ledger.length<60)ledger.push(item)}
+const ledger=reactive([]);
+function addLedgerItem(item){
+  if(ledger.length>=60){syncNote.value='账本最多保存 60 笔，请先删除一笔';return}
+  if(validItem(item))ledger.push(item)
+}
 function updateLedgerItem(i,delta){const it=ledger[i];if(!it||!Number.isFinite(delta))return;const next=it.amount+delta;if(next>=100&&next<=1e8)it.amount=next}
 function moveLedgerItem(i,month){const it=ledger[i];if(!it||it.freq==='monthly'||!Number.isInteger(month)||month<1||month>12)return;it.month=month}
 function removeLedgerItem(i){if(i>=0&&i<ledger.length)ledger.splice(i,1)}
-// Signed-in users: the ledger also lives on the server, so it follows the account to other devices.
-// Local copy stays as a fallback; guests without an account only ever use this browser.
-const syncNote=ref(''),erasing=ref(false);let lastSynced='',pushTimer=null,pulled=false;
-const snapshot=()=>JSON.stringify(ledger);
-async function pullLedger(owner){
-  pulled=false;clearTimeout(pushTimer);syncNote.value='';
-  if(!owner)return;
-  try{
-    const r=await api('/api/ledger');
-    if(owner!==ledgerOwner.value)return;
-    const remote=(r.items||[]).filter(validItem);
-    if(remote.length)ledger.splice(0,ledger.length,...remote);
-    else if(ledger.length)await api('/api/ledger',{items:JSON.parse(snapshot())});
-    lastSynced=snapshot();pulled=true;syncNote.value='已保存在你的账号里';
-  }catch{syncNote.value='暂时没连上服务器，先存在这台设备里'}
+const goalSettings=reactive({name:'',amount:''});
+const syncNote=ref('正在读取账号数据…'),erasing=ref(false),ready=ref(false),syncing=ref(false);
+const blocked=ref(false),clearing=ref(false),legacyItems=ref([]);
+let version, careerVersion, pendingSave, lastSaved, hasSavedBudget=false, importedLegacy=false, saveTimer, eraseTimer, savingRequest, readingRequest;
+function budgetSnapshot(){
+  return {
+    paths:paths.map(p=>({id:p.id,...Object.fromEntries(BUDGET_FIELDS.filter(k=>k in p).map(k=>[k,p[k]]))})),
+    autoDeductions:{...autoDeductions},editedSalaries:[...editedSalaries]
+  };
 }
-function pushLedger(owner){
-  if(!owner||!pulled||snapshot()===lastSynced)return;
-  clearTimeout(pushTimer);
-  pushTimer=setTimeout(async()=>{
-    const body=snapshot();
-    try{await api('/api/ledger',{items:JSON.parse(body)});lastSynced=body;syncNote.value='已保存在你的账号里'}catch{syncNote.value='暂时没连上服务器，先存在这台设备里'}
-  },800);
+const defaults=budgetSnapshot();
+function snapshot(){
+  const budget=budgetSnapshot();
+  const {name,amount}=goalSettings;
+  return {
+    budget:hasSavedBudget||JSON.stringify(budget)!==JSON.stringify(defaults)?budget:null,
+    goal:name===''&&amount===''?null:{name,amount},
+    items:JSON.parse(JSON.stringify(ledger))
+  };
+}
+function applyWorkspace(data){
+  const budget=data.budget||defaults;
+  paths.forEach((p,i)=>Object.assign(p,budget.paths[i]));
+  Object.assign(autoDeductions,budget.autoDeductions);
+  const offer=budget.paths.find(p=>p.id===sharedId);
+  offerDraft.value=offer&&budget.editedSalaries.includes(offer.id)?String(offer.salary):null;
+  offerError.value='';
+  editedSalaries.clear();
+  budget.editedSalaries.forEach(id=>editedSalaries.add(id));
+  syncDeductions();
+  Object.assign(goalSettings,data.goal||{name:'',amount:''});
+  ledger.splice(0,ledger.length,...data.items);
+  hasSavedBudget=!!data.budget;
+  importedLegacy=false;
+  version=data.version;
+  careerVersion=data.careerVersion;
+  pendingSave=null;
+  legacyItems.value=data.canImportLedger?loadLedger(ledgerOwner.value):[];
+  lastSaved=JSON.stringify(snapshot());
+}
+function pullWorkspace(){
+  if(!readingRequest)readingRequest=readWorkspace().finally(()=>{readingRequest=null});
+  return readingRequest;
+}
+async function readWorkspace(){
+  ready.value=false;blocked.value=false;clearTimeout(saveTimer);
+  syncNote.value='正在读取账号数据…';
+  try{
+    const data=await api('/api/workspace');
+    if(disposed)return;
+    applyWorkspace(data);
+    emit('workspace-saved',data.version);
+    ready.value=true;
+    syncNote.value=data.budget||data.goal||data.items.length?'已读取账号数据':'账号暂无已保存预算、目标或账本';
+    calculate();
+  }catch(e){syncNote.value='读取账号数据失败：'+e.message}
+}
+function saveWorkspace(){
+  if(!savingRequest)savingRequest=writeWorkspace().finally(()=>{savingRequest=null});
+  return savingRequest;
+}
+async function flushWorkspace(){
+  if(!ready.value)return true;
+  while(pendingSave||JSON.stringify(snapshot())!==lastSaved){
+    const inFlight=savingRequest;
+    if(inFlight){await inFlight;continue}
+    if(!await saveWorkspace())return false;
+  }
+  return true;
+}
+async function writeWorkspace(){
+  clearTimeout(saveTimer);
+  if(!ready.value||syncing.value||blocked.value||disposed)return;
+  if(!pendingSave){
+    const data=snapshot();
+    if(JSON.stringify(data)===lastSaved)return;
+    if(data.goal&&(!Number.isFinite(data.goal.amount)||data.goal.amount<=0||data.goal.amount>1e9)){
+      syncNote.value='存钱目标需要有效金额，修改暂未保存';return;
+    }
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    const requestId=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+    pendingSave={payload:{version,requestId,...data},snapshot:JSON.stringify(data)};
+  }
+  const attempt=pendingSave;
+  syncing.value=true;syncNote.value='正在保存到账号…';
+  try{
+    const saved=await api('/api/workspace',attempt.payload);
+    if(disposed)return;
+    pendingSave=null;
+    version=saved.version;
+    hasSavedBudget=!!saved.budget;
+    lastSaved=attempt.snapshot;
+    if(!saved.canImportLedger)legacyItems.value=[];
+    if(importedLegacy&&saved.items.length){
+      importedLegacy=false;
+      saveLedger(ledgerOwner.value,[]);
+    }
+    syncNote.value='已保存到账号';
+    emit('workspace-saved',saved.version);
+    if(JSON.stringify(snapshot())!==lastSaved)saveTimer=setTimeout(saveWorkspace,250);
+    return true;
+  }catch(e){
+    if(e.status && e.status<500)pendingSave=null;
+    blocked.value=e.status===409;
+    syncNote.value=blocked.value?'其他设备已保存更新。请重新读取账号数据；本次修改尚未保存。':pendingSave?'保存结果尚未确认，请重试保存。':'修改暂未保存：'+e.message;
+  }finally{syncing.value=false}
+}
+function importLegacy(){
+  if(!ready.value||blocked.value||ledger.length||!legacyItems.value.length)return;
+  importedLegacy=true;
+  ledger.push(...legacyItems.value);
 }
 async function eraseMyData(){
-  if(!erasing.value){erasing.value=true;setTimeout(()=>{erasing.value=false},6000);return}
-  erasing.value=false;
-  try{await api('/api/my-data/erase',{});ledger.splice(0,ledger.length);lastSynced=snapshot();syncNote.value='已清空：账本和时间线计划都删掉了'}catch{syncNote.value='清空失败，请稍后再试'}
+  if(!ready.value||syncing.value||blocked.value)return;
+  if(!erasing.value){erasing.value=true;eraseTimer=setTimeout(()=>{erasing.value=false},6000);return}
+  clearTimeout(eraseTimer);clearTimeout(saveTimer);
+  erasing.value=false;syncing.value=true;clearing.value=true;
+  try{
+    const cleared=await api('/api/my-data/erase',{version,careerVersion});
+    if(disposed)return;
+    saveLedger(ledgerOwner.value,[]);
+    applyWorkspace(cleared);
+    emit('workspace-saved',cleared.version);
+    calculate();
+    syncNote.value='已清空账号预算、存钱目标、账本和时间线';
+  }catch(e){
+    blocked.value=e.status===409||!e.status||e.status>=500;
+    syncNote.value=e.status===409?e.message:blocked.value?'清空结果尚未确认，请重新读取账号数据。':'清空失败：'+e.message;
+  }finally{syncing.value=false;clearing.value=false}
+
 }
-watch(ledger,()=>{saveLedger(ledgerOwner.value,ledger);pushLedger(ledgerOwner.value)},{deep:true});
-// switching account in the same browser must not show someone else's ledger
-watch(ledgerOwner,owner=>{ledger.splice(0,ledger.length,...loadLedger(owner));pullLedger(owner)});
-onMounted(()=>{pullLedger(ledgerOwner.value)});
-onBeforeUnmount(()=>clearTimeout(pushTimer));
+watch(()=>JSON.stringify(snapshot()),body=>{
+  if(!ready.value||(!pendingSave&&body===lastSaved)||blocked.value)return;
+  clearTimeout(saveTimer);
+  syncNote.value='修改待保存';
+  saveTimer=setTimeout(saveWorkspace,450);
+});
+function warnUnsaved(event){
+  if(ready.value&&(pendingSave||JSON.stringify(snapshot())!==lastSaved)){event.preventDefault();event.returnValue=''}
+}
+onMounted(()=>window.addEventListener('beforeunload',warnUnsaved));
+onBeforeUnmount(()=>{
+  clearTimeout(saveTimer);clearTimeout(eraseTimer);
+  window.removeEventListener('beforeunload',warnUnsaved);
+});
 // Ledger items enter the comparison as their monthly average (RMB -> the path's own currency).
-function ledgerFor(p){const {expense,income}=monthlyAverage(ledger,p.id),rate=p.currency==='HKD'?p.rate:1;return {expense:expense/rate,income:income/rate,net:income-expense}}
+function ledgerNet(id){const {expense,income}=monthlyAverage(ledger,id);return income-expense}
 function comparisonInput(){
+  const budget=budgetSnapshot();
   return {
-    paths:paths.map(p=>{const l=ledgerFor(p);return {
-      ...p,
-      salary:pathSalary(p)+l.income,
-      other:p.other+l.expense,
-      // The compare API expects rent in the same currency as the path salary.
-      rent:p.id==='cross'?paths[1].rent/p.rate:p.rent
-    }}),
-    preferences:preferences()
+    paths:comparisonPaths(budget,personal,ledger).map((p,i)=>({...paths[i],...p})),
+    request:{budget,items:ledger,preferences:preferences()}
   };
 }
 function beginBudgetGesture(control,mode){
   const input=comparisonInput();
   const settled=rows.value.length&&JSON.stringify(input.paths)===JSON.stringify(calculatedPaths.value);
-  const before=settled?Promise.resolve(rows.value):api('/api/compare',input).then(r=>r.rows,()=>null);
+  const before=settled?Promise.resolve(rows.value):api('/api/compare',input.request).then(r=>r.rows,()=>null);
   gesture={control,mode,start:controlValue(control),before};
 }
 function endBudgetGesture(control){
@@ -308,7 +411,7 @@ function describeBudgetChange(operation,before,after){
 }
 let timer,requestId=0;let disposed=false;
 async function calculate(){
-  if(disposed)return;
+  if(disposed||!ready.value)return;
   clearTimeout(timer);
   const id=++requestId;
   busy.value=true;error.value='';
@@ -319,7 +422,7 @@ async function calculate(){
       amount:usesProfileSalary(p)?personal.salary:pathSalary(p),
       currency:usesProfileSalary(p)?personal.currency:p.currency
     }));
-    const r=await api('/api/compare',input);
+    const r=await api('/api/compare',input.request);
     if(id!==requestId||disposed)return;
     rows.value=r.rows.map(row=>{
       const index=input.paths.findIndex(p=>p.id===row.id);
@@ -327,7 +430,7 @@ async function calculate(){
       return {...row,name:path.name,expense:path.salary*path.rate-row.monthly,wage:wages[index]};
     });
     calculatedPaths.value=input.paths;
-    calculatedPreferences.value=input.preferences;
+    calculatedPreferences.value=input.request.preferences;
     dirty.value=false;
     for(const [control,operation] of pendingFeedback){
       operation.before.then(before=>{
@@ -336,7 +439,7 @@ async function calculate(){
         pendingFeedback.delete(control);
       });
     }
-    emit('result',{rows:r.rows,profile:profile.value,preferences:input.preferences,factors,paths:input.paths});
+    emit('result',{rows:r.rows,profile:profile.value,preferences:input.request.preferences,factors,paths:input.paths});
   }catch(e){
     if(id!==requestId||disposed)return;
     error.value=e.message;rows.value=[];emit('result',null);
@@ -344,21 +447,25 @@ async function calculate(){
     pendingFeedback.clear();
   }finally{if(id===requestId&&!disposed)busy.value=false}
 }
-watch([paths,weights,ratings,profile,customOffer,editedSalaries],()=>{requestId++;dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180)},{deep:true})
+watch([paths,weights,ratings,profile,editedSalaries],()=>{requestId++;dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180)},{deep:true})
 // Adding or removing a ledger item only changes the money numbers, so refresh them in the background: the page must not
 // collapse into a "recalculating" state (that made it jump every time someone tapped + on the year theatre).
-watch(ledger,()=>{if(dirty.value||!rows.value.length){requestId++;dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180);return}clearTimeout(timer);timer=setTimeout(calculate,250)},{deep:true});
+watch(ledger,()=>{requestId++;if(dirty.value||!rows.value.length){dirty.value=true;busy.value=true;emit('result',null);clearTimeout(timer);timer=setTimeout(calculate,180);return}clearTimeout(timer);timer=setTimeout(calculate,250)},{deep:true});
 onMounted(()=>{
   const a=props.answers;
   const salary={'15,000 以下':13000,'15,000–20,000':17500,'20,000–30,000':25000,'30,000 以上':35000}[a[1]];
   if(salary&&!personal){paths[0].salary=salary;paths[2].salary=salary}
-  calculate()
+  pullWorkspace()
 });
 onBeforeUnmount(()=>{disposed=true;requestId++;clearTimeout(timer)});
-function applyDecisionSuggestion(s){if(s?.path!=='cross'||s.field!=='minutes'||!Number.isInteger(s.value)||s.value<0||s.value>1440)return false;paths.find(p=>p.id==='cross').minutes=s.value;return true}
-defineExpose({applyDecisionSuggestion});
+function applyDecisionSuggestion(s){if(!ready.value||s?.path!=='cross'||s.field!=='minutes'||!Number.isInteger(s.value)||s.value<0||s.value>1440)return false;paths.find(p=>p.id==='cross').minutes=s.value;return true}
+defineExpose({applyDecisionSuggestion,flushWorkspace});
 
-</script><template><section id="sim" class="section"><div><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
+</script><template><section id="sim" class="section"><p class="hint" role="status">{{syncNote}}</p>
+<button v-if="!ready || blocked" class="secondary" type="button" :disabled="syncing" @click="pullWorkspace">{{blocked?'重新读取服务器版本（放弃本次修改）':'重试读取账号数据'}}</button>
+<button v-else-if="!syncing" class="secondary" type="button" @click="saveWorkspace">保存预算、目标和账本</button>
+<button v-if="ready && !blocked && legacyItems.length && !ledger.length" class="secondary" type="button" @click="importLegacy">导入此设备的旧账本（{{legacyItems.length}} 笔）</button>
+<div :inert="!ready || clearing || undefined"><form v-if="personal" class="panel" @submit.prevent="emit('save-about',{stage,goal,career,targetCareer})">
   <div class="panel-head"><h3>关于你</h3></div>
   <div class="profile-grid">
     <CareerSelect v-model="career" label="当前职业" :disabled="savingProfile"/>
@@ -381,6 +488,7 @@ defineExpose({applyDecisionSuggestion});
     <div id="condition-panel-budget" role="tabpanel" aria-labelledby="condition-tab-budget"
       v-show="conditionTab==='budget'">
 
+  <p class="hint">预填预算是情境假设。请用你自己的金额和通勤时间替换；当前路径的工资来自账号档案。</p>
   <div class="live-grid budget-sliders">
     <div v-for="control in budgetControls" :key="control.label">
       <label>{{control.label}} <strong>{{controlText(control,controlValue(control))}}</strong>
@@ -402,7 +510,7 @@ defineExpose({applyDecisionSuggestion});
   @input="setRent(p.id==='hk'?p:paths[1],$event)" @change="setRent(p.id==='hk'?p:paths[1],$event)"><input v-else-if="key==='salary'&&p.id===currentId" :value="pathSalary(p).toFixed(2)" readonly><template v-else-if="key==='salary'&&p.id===sharedId">
   <input type="number" min="0" max="100000000" step="0.01" :value="offerDraft ?? Number(pathSalary(p).toFixed(2))"
     :aria-invalid="Boolean(offerError)" :aria-describedby="offerError?'shared-offer-error':undefined"
-    @input="editOffer($event.target)" @blur="validateOffer($event.target)">
+    @input="editOffer(p,$event.target)" @blur="validateOffer($event.target)">
   <span v-if="offerError" id="shared-offer-error" class="error" role="status">{{offerError}}</span>
 </template><input v-else-if="key==='salary'" v-model.number="p.salary" type="number" min="0" step="0.01"
   @input="Number.isFinite($event.target.valueAsNumber)&&$event.target.valueAsNumber>=0&&editedSalaries.add(p.id)">
@@ -476,7 +584,7 @@ defineExpose({applyDecisionSuggestion});
   <CashFlow v-if="detailId&&detailResult" :key="detailId" inline :result="detailResult" :context="cashContext(detailId)" :busy="dirty&&!error" :error="error" @add-item="addLedgerItem" @remove-item="removeLedgerItem" @update-item="updateLedgerItem" @move-item="moveLedgerItem"/>
   </template>
 </section>
-<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts"/></details><aside v-if="rows.length" class="privacy-note" aria-label="数据说明"><p><b>你填的数据怎么用</b>：工资、房租和“我的账本”只用来画上面的模拟图，不会发给知乎，也不会给别人看。登录后账本保存在你的账号里，换设备也能接着用；没登录只存在这台浏览器里。我们不需要也不会存身份证号、银行卡号这类信息，请不要填。<span v-if="syncNote" class="privacy-sync"> · {{syncNote}}</span></p><button v-if="ledgerOwner" type="button" class="privacy-erase" :class="{ask:erasing}" @click="eraseMyData">{{erasing?'再点一次确认：删除我保存的账本和时间线计划':'清空我保存的数据'}}</button></aside></div>
+<p v-if="error" class="error" role="alert">{{error}}</p><p class="note">匹配分是这三条路之间的相对排名，不代表哪条路“好”。</p><details v-if="rows.length" class="budget-details"><summary>存钱目标 · 多久能存够一笔钱？</summary><FutureStage :rows="rows" :contexts="ledgerContexts" :goal="goalSettings"/></details><aside v-if="ready" class="privacy-note" aria-label="数据说明"><p><b>你填的数据怎么用</b>：预算、账本和存钱目标保存在账号里，用于比较和模拟。预算中的预填数字是可编辑的情境假设。财务数据不会随顾问请求发给知乎。</p><button v-if="ledgerOwner" :disabled="syncing||blocked" type="button" class="privacy-erase" :class="{ask:erasing}" @click="eraseMyData">{{erasing?'再点一次确认：删除预算、存钱目标、账本和时间线':'清空预算、目标、账本和时间线'}}</button></aside></div>
 
 </section></template>
 <style scoped>.year-sim{margin:26px 0 8px;scroll-margin-top:72px}.year-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.year-tabs button{display:flex;gap:6px;align-items:baseline;padding:8px 16px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.year-tabs button[aria-selected=true]{background:var(--pc-accent,#2f6b52);border-color:var(--pc-accent,#2f6b52);color:#fff}.year-tabs small{font-size:13px;opacity:.8}.year-tabs button:disabled{opacity:.55;cursor:default}#results{scroll-margin-top:72px}.year-sim-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}.year-sim-bar h3{margin:0;font-size:17px}

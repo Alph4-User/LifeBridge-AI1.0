@@ -1,4 +1,6 @@
 <script setup>
+import {accountFetch} from '../lib/account-fetch.js';
+
 import BudgetServiceRecords from './BudgetServiceRecords.vue'
 import {useBayTheme} from '../lib/bay-theme.js'
 useBayTheme()
@@ -6,7 +8,7 @@ import {computed,ref,onMounted} from 'vue'
 import {diagnosticLabels,diagnosticResult} from '../lib/zhihu-diagnostics.js'
 const session=ref(null),summary=ref(null),diagnostics=ref(null),busy=ref(false),loading=ref(true),error=ref(''),email=ref(''),password=ref('')
 async function request(path,body){
- const res=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})
+ const res=await accountFetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})})
  const data=await res.json();if(!res.ok)throw Error(data.error||'请求失败');return data
 }
 const summaryLoading=ref(false)

@@ -84,14 +84,15 @@ PORT=3100 npm start       # 自动构建前端并启动
 - [`docs/PRD.md`](docs/PRD.md) 产品需求 · [`docs/demo-script.md`](docs/demo-script.md) 演示脚本
 - [`docs/API-Spec.md`](docs/API-Spec.md) 接口说明 · [`docs/ZHIHU_API.md`](docs/ZHIHU_API.md) 知乎接口用法
 - [`docs/DEV_NOTES.md`](docs/DEV_NOTES.md) 开发笔记：配置、数据来源、部署设置、忘记密码
-- [`docs/DEPLOY_AIWORKS.md`](docs/DEPLOY_AIWORKS.md) 部署说明
+- [`docs/DEPLOY_AIWORKS.md`](docs/DEPLOY_AIWORKS.md) AI Works 部署记录
+- [账号数据发布与回滚](docs/DEPLOY_ACCOUNT_DATA.md)
 
 ## 数据与边界
 
 - 一年模拟里的税率、花红、加薪、失业率等都登记在 `src/sim-params.mjs`，注明发布机构、日期和链接，并区分「公布数据 / 规则惯例 / 我们的设定」。
 - 税费按单身、无专项附加扣除估算；政策为人工摘录的静态快照，**不构成法律、税务或投资建议**。
 - 页面打开时的示范月薪和房租是**我们的设定**（没有统计来源），界面里明确标注；香港 25–34 岁、深圳在岗职工的工资中位数/平均数作为官方对照列出，但不参与计算。
-- 「我的账本」登录后保存在账号里（表 `user_ledger`，只存名称、收支、金额、频率、月份、适用路径），换设备可继续用；只用于画模拟图，不发给知乎。页面上有「清空我保存的数据」，会删除账本和时间线计划。不收集身份证号、银行卡号等信息。
+- 登录后，档案和自定义档案卡片、预算、账本、存钱目标、求职目标和时间线进度保存在账号里，换设备可继续用。财务和自定义档案卡片数据保留在应用内。决策页可清空预算、目标、账本和时间线。
 - 没有可靠统计的开销（旅行、人情、聚餐等）不进默认模型，由用户自己在小剧场里加。
 
 ## 团队

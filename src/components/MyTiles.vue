@@ -1,19 +1,38 @@
 <script setup>
 import {computed,reactive,ref,watch} from 'vue'
-const props=defineProps({tiles:{type:Array,default:()=>[]},owner:{type:String,default:''},career:{type:String,default:''},stage:{type:String,default:''},work:{type:String,default:''}})
-// Everything the person adds, hides or notes here stays in this browser, per account.
-// It is deliberately not sent to the server: the saved profile has a fixed shape.
-const KEY=()=>'lifebridge.mytiles.v1.'+(props.owner||'local')
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY())||'{}');return {hidden:Array.isArray(d.hidden)?d.hidden:[],extra:Array.isArray(d.extra)?d.extra.slice(0,24):[]}}catch{return {hidden:[],extra:[]}}}
-const state=reactive(load())
-watch(()=>props.owner,()=>{const d=load();state.hidden=d.hidden;state.extra=d.extra})
-function save(){try{localStorage.setItem(KEY(),JSON.stringify({hidden:state.hidden,extra:state.extra}))}catch{}}
+const props=defineProps({tiles:{type:Array,default:()=>[]},owner:{type:String,default:''},saved:Object,persist:{type:Function,required:true}})
+const key=()=> 'lifebridge.mytiles.v1.'+(props.owner||'local')
+function oldCards(){
+  try{return JSON.parse(localStorage.getItem(key())||'null')}catch{return null}
+}
+const legacy=ref(oldCards())
+const state=reactive({hidden:[],extra:[]})
+const pending=ref(false),message=ref('')
+watch(()=>props.saved,data=>{
+  state.hidden=[...(data?.hidden||[])]
+  state.extra=[...(data?.extra||[])]
+},{immediate:true})
+async function save(){
+  if(pending.value)return
+  pending.value=true;message.value=''
+  try{
+    await props.persist({hidden:[...state.hidden],extra:[...state.extra]})
+    message.value='档案卡片已保存到账号'
+  }catch(error){message.value=error.message}
+  finally{pending.value=false}
+}
+async function importCards(){
+  if(props.saved||!legacy.value||pending.value)return
+  state.hidden=Array.isArray(legacy.value.hidden)?legacy.value.hidden:[]
+  state.extra=Array.isArray(legacy.value.extra)?legacy.value.extra.slice(0,24):[]
+  await save()
+}
 const TONES=['a','b','c','d','e','f','g','h']
 const shown=computed(()=>props.tiles.filter(t=>!state.hidden.includes(t.k)))
 const hiddenTiles=computed(()=>props.tiles.filter(t=>state.hidden.includes(t.k)))
-function hide(k){if(!state.hidden.includes(k))state.hidden.push(k);save()}
-function restore(k){state.hidden=state.hidden.filter(x=>x!==k);save()}
-function removeExtra(id){state.extra=state.extra.filter(x=>x.id!==id);save()}
+function hide(k){if(pending.value)return;if(!state.hidden.includes(k))state.hidden.push(k);save()}
+function restore(k){if(pending.value)return;state.hidden=state.hidden.filter(x=>x!==k);save()}
+function removeExtra(id){if(pending.value)return;state.extra=state.extra.filter(x=>x.id!==id);save()}
 // People often do not know what is worth writing down about themselves, so the "+" panel offers what
 // others in a similar position commonly have. These are prompts to pick from, not claims about the person.
 const GROUPS=[
@@ -47,17 +66,20 @@ const GROUPS=[
 const open=ref(false),pick=ref(null),value=ref(''),customLabel=ref('')
 function choose(it){pick.value=it;value.value='';customLabel.value=''}
 function chooseCustom(){pick.value={icon:'✨',label:'',hint:'写一件你觉得重要的事',ph:'比如：我养了一只猫'};value.value='';customLabel.value=''}
-const canAdd=computed(()=>pick.value&&(pick.value.label||customLabel.value.trim())&&state.extra.length<24)
+const canAdd=computed(()=>!pending.value&&pick.value&&(pick.value.label||customLabel.value.trim())&&state.extra.length<24)
 function add(){
   if(!canAdd.value)return
   const label=(pick.value.label||customLabel.value).trim().slice(0,16)
-  state.extra.push({id:Date.now().toString(36)+state.extra.length,icon:pick.value.icon,label,value:value.value.trim().slice(0,40)||'已有 / 计划中',tone:TONES[(state.extra.length+3)%TONES.length]})
+  state.extra.push({id:Date.now().toString(36)+state.extra.length,icon:pick.value.icon,label,value:value.value.trim().slice(0,40),tone:TONES[(state.extra.length+3)%TONES.length]})
   save();pick.value=null;value.value='';customLabel.value=''
 }
 const have=computed(()=>new Set(state.extra.map(x=>x.label)))
 </script>
 <template>
 <div class="my-tiles">
+  <p v-if="message" class="hint" role="status">{{message}}</p>
+  <button v-if="message && message!=='档案卡片已保存到账号'" type="button" class="secondary" :disabled="pending" @click="save">重试保存档案卡片</button>
+  <button v-if="!saved && legacy && (legacy.extra?.length || legacy.hidden?.length)" type="button" class="secondary" :disabled="pending" @click="importCards">导入此设备的旧档案卡片</button>
   <ul class="me-tiles" aria-label="我的情况">
     <li v-for="t in shown" :key="t.k" :class="['tone-'+t.tone,{wide:t.wide}]"><span class="me-icon" aria-hidden="true">{{t.icon}}</span><small>{{t.label}}</small><strong>{{t.value}}</strong><button type="button" class="mt-x" :aria-label="'隐藏 '+t.label" title="先不显示这一项" @click="hide(t.k)">×</button></li>
     <li v-for="x in state.extra" :key="x.id" :class="['tone-'+x.tone,'mt-extra']"><span class="me-icon" aria-hidden="true">{{x.icon}}</span><small>{{x.label}}</small><strong>{{x.value}}</strong><button type="button" class="mt-x" :aria-label="'删除 '+x.label" title="删除" @click="removeExtra(x.id)">×</button></li>

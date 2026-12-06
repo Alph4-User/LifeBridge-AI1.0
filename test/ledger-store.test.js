@@ -26,7 +26,20 @@ test('再次保存是覆盖，不是追加；清空我的数据会删掉账本�
  const s=store(db);
  await s.save(1,[item()]);await s.save(1,[item({name:'健身',amount:400})]);
  assert.deepEqual(s.get(1).items.map(i=>i.name),['健身']);
- assert.deepEqual(s.erase(1),{ok:true});
+ const workspace=require('../lib/account-workspace').store(db);
+ assert.deepEqual(workspace.erase(1,workspace.get(1)).items,[]);
  assert.deepEqual(s.get(1).items,[]);
  assert.equal(db.prepare('SELECT COUNT(*) n FROM career_plans').get().n,0);
+});
+
+test('a delayed legacy save cannot repopulate a cleared ledger before workspace adoption', async()=>{
+ const db=new DatabaseSync(':memory:');
+ try {
+  const ledger=store(db);
+  await ledger.save(1,[item()]);
+  const stale=ledger.get(1).items;
+  await ledger.save(1,[]);
+  await assert.rejects(ledger.save(1,stale),{status:409});
+  assert.deepEqual(ledger.get(1).items,[]);
+ } finally {db.close()}
 });

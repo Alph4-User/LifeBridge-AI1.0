@@ -65,9 +65,9 @@ test('server-side plan store isolates accounts, rejects old plan and invalid tas
  const db=new DatabaseSync(':memory:');try{
  const p=await generate({...input,mode:'offline'},{},{today}),s=store(db);
  s.save('1',p);assert.equal(s.get('2').plan,null);
- const id=p.tasks[0].id;assert.deepEqual(s.complete('1',{id,done:true,generatedAt:p.generatedAt}).progress,{[id]:true});
- assert.equal(s.get('2').plan,null);assert.throws(()=>s.complete('1',{id:'unknown',done:true,generatedAt:p.generatedAt}));
- assert.throws(()=>s.complete('1',{id,done:true,generatedAt:'old'}));
+ const id=p.tasks[0].id;assert.deepEqual(s.complete('1',{version:s.get('1').version,id,done:true,generatedAt:p.generatedAt}).progress,{[id]:true});
+ assert.equal(s.get('2').plan,null);assert.throws(()=>s.complete('1',{version:s.get('1').version,id:'unknown',done:true,generatedAt:p.generatedAt}));
+ assert.throws(()=>s.complete('1',{version:s.get('1').version,id,done:true,generatedAt:'old'}));
  assert.deepEqual(s.save('1',p).progress,{[id]:true});
  }finally{db.close()}
 });
@@ -106,10 +106,10 @@ test('stage bonus is paid once per stage and never repeats after unchecking',asy
  const db=new DatabaseSync(':memory:');try{
  const p=await generate({...input,mode:'offline'},{},{today}),s=store(db);s.save('1',p);
  const gen=p.generatedAt,ids=p.tasks.map(t=>t.id);let total=0,stages=[];
- for(const id of ids){const r=s.complete('1',{id,done:true,generatedAt:gen});if(r.milestone){stages.push(r.milestone.stage);total+=r.milestone.amount}}
+ for(const id of ids){const r=s.complete('1',{version:s.get('1').version,id,done:true,generatedAt:gen});if(r.milestone){stages.push(r.milestone.stage);total+=r.milestone.amount}}
  assert.deepEqual(stages,[25,50,75,100]);assert.equal(total,15);
- s.complete('1',{id:ids[0],done:false,generatedAt:gen});
- const again=s.complete('1',{id:ids[0],done:true,generatedAt:gen});
+ s.complete('1',{version:s.get('1').version,id:ids[0],done:false,generatedAt:gen});
+ const again=s.complete('1',{version:s.get('1').version,id:ids[0],done:true,generatedAt:gen});
  assert.equal(again.milestone,null);
  }finally{db.close()}
 });
