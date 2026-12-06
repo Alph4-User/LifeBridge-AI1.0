@@ -248,6 +248,7 @@ async function readWorkspace(){
     const data=await api('/api/workspace');
     if(disposed)return;
     applyWorkspace(data);
+    emit('workspace-saved',data.version);
     ready.value=true;
     syncNote.value=data.budget||data.goal||data.items.length?'已读取账号数据':'账号暂无已保存预算、目标或账本';
     calculate();
@@ -281,8 +282,8 @@ async function writeWorkspace(){
     version=saved.version;
     hasSavedBudget=!!saved.budget;
     lastSaved=body;
+    if(!saved.canImportLedger)legacyItems.value=[];
     if(importedLegacy&&saved.items.length){
-      legacyItems.value=[];
       importedLegacy=false;
       saveLedger(ledgerOwner.value,[]);
     }
@@ -309,7 +310,7 @@ async function eraseMyData(){
     await api('/api/my-data/erase',{});
     saveLedger(ledgerOwner.value,[]);
     await pullWorkspace();
-    if(ready.value){syncNote.value='已清空账号预算、存钱目标、账本和时间线';emit('workspace-saved',version)}
+    if(ready.value)syncNote.value='已清空账号预算、存钱目标、账本和时间线';
   }catch(e){syncNote.value='清空失败：'+e.message}
   finally{syncing.value=false}
 }

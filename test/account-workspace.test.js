@@ -32,6 +32,7 @@ test('account workspace survives a new login and database reopen, isolates users
   const paths=['hk','sz','cross'].map(id=>({id,salary:22000,...(id==='cross'?{}:{rent:4200}),other:1500,deductions:1000,travel:300,rate:1,minutes:70}));
   const snapshot={version:empty.version,budget:{paths,autoDeductions:{hk:false,sz:false,cross:false},editedSalaries:['sz']},goal:{name:'学费',amount:85000},items:[{name:'兼职',amount:400,kind:'income',freq:'monthly',paths:['cross']}]};
   assert.equal((await call('/api/workspace',a,{...snapshot,goal:{name:'invalid',amount:-1}})).status,400);
+  assert.equal((await call('/api/workspace',b,snapshot)).status,409);
   const saved=await call('/api/workspace',a,snapshot);
   assert.equal(saved.status,200);
   assert.equal((await call('/api/workspace',a,snapshot)).status,409);
@@ -88,6 +89,8 @@ test('account workspace survives a new login and database reopen, isolates users
   assert.equal((await call('/api/career/timeline',fresh)).data.plan,null);
   assert.equal((await call('/api/career/draft',fresh,{...settings,version:savedPlan.data.version})).status,409);
   assert.equal((await call('/api/workspace',fresh,{...snapshot,version:restored.version})).status,409);
+  assert.equal((await call('/api/ledger',fresh,{items:restored.items})).status,409);
+  assert.deepEqual((await call('/api/workspace',a)).data,erased);
  } finally {
   await new Promise(resolve=>server.close(resolve));
   closeAccountDatabase();
