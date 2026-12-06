@@ -30,12 +30,21 @@ test('account workspace survives a new login and database reopen, isolates users
   assert.deepEqual(empty.items,[]);
   assert.equal(empty.budget,null);
   const paths=['hk','sz','cross'].map(id=>({id,salary:22000,...(id==='cross'?{}:{rent:4200}),other:1500,deductions:1000,travel:300,rate:1,minutes:70}));
-  const snapshot={version:empty.version,budget:{paths,autoDeductions:{hk:false,sz:false,cross:false},editedSalaries:['sz']},goal:{name:'学费',amount:85000},items:[{name:'兼职',amount:400,kind:'income',freq:'monthly',paths:['cross']}]};
+  const oneOff={name:'游戏充值',amount:300,kind:'expense',freq:'once',paths:['cross'],yearMonth:'2027-08',source:'theatre-month'};
+  const legacy=[{name:'旧学费',amount:700,kind:'expense',freq:'once',paths:['cross'],month:8},
+    {name:'旧设备',amount:900,kind:'expense',freq:'once',paths:['cross'],month:8,year:1}];
+  const snapshot={version:empty.version,budget:{paths,autoDeductions:{hk:false,sz:false,cross:false},editedSalaries:['sz']},goal:{name:'学费',amount:85000},items:[{name:'兼职',amount:400,kind:'income',freq:'monthly',paths:['cross']},oneOff,...legacy]};
   assert.equal((await call('/api/workspace',a,{...snapshot,goal:{name:'invalid',amount:-1}})).status,400);
+  for (const invalid of [{yearMonth:'2027-13'},{yearMonth:'2027-8'},{yearMonth:'0000-08'},{kind:'expense',freq:'monthly'},{month:8},{year:1}]) {
+   assert.equal((await call('/api/workspace',a,{...snapshot,items:[{...oneOff,...invalid}]})).status,400);
+  }
   assert.equal((await call('/api/workspace',b,snapshot)).status,409);
   const withRetry={...snapshot,requestId:'test-save-1234567890'};
   const saved=await call('/api/workspace',a,withRetry);
   assert.equal(saved.status,200);
+  assert.deepEqual(saved.data.items,snapshot.items);
+  assert.deepEqual((await call('/api/workspace',a)).data.items,snapshot.items);
+
   // Retry after the commit succeeded but its response was lost.
   const retry=await call('/api/workspace',a,withRetry);
   assert.equal(retry.status,200);
@@ -50,6 +59,13 @@ test('account workspace survives a new login and database reopen, isolates users
   assert.deepEqual(savedProfile.tiles,profile.tiles);
   const restored=(await call('/api/workspace',fresh)).data;
   assert.deepEqual(restored,saved.data);
+  assert.deepEqual(restored.items,snapshot.items);
+  const {moveLedgerEntry}=require('../src/ledger.mjs');
+  const moved=moveLedgerEntry(oneOff,'2028-01');
+  const afterMove=await call('/api/workspace',fresh,{...restored,items:[restored.items[0],moved,...legacy]});
+  assert.equal(afterMove.status,200);
+  assert.deepEqual((await call('/api/workspace',a)).data.items,[restored.items[0],moved,...legacy]);
+
   const insight=await call('/api/decision/intelligence',fresh,{topic:'commute',mode:'offline'});
   const cross=insight.data.savedBudget.rows.find(row=>row.id==='cross');
   assert.equal(cross.monthly,23400);

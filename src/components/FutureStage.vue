@@ -1,7 +1,7 @@
 <script setup>
 import {computed,toRefs} from 'vue'
 import {simulateYear} from '../life-sim.mjs'
-import {simParams,loadSimParams,startMonth} from '../lib/sim-store.js'
+import {simParams,loadSimParams,simulationStart} from '../lib/sim-store.js'
 
 // 存钱目标：回答“这条路多久能存够”。开销和收入的增减统一在“未来一年模拟”里做，这里不再重复。
 // 月结余已经由 Simulator 把账本折算进去，所以这里直接用 rows 的结果。
@@ -27,7 +27,7 @@ loadSimParams()
 const plans=computed(()=>props.rows.filter(r=>Number.isFinite(r.monthly)).map(r=>{
   const ctx=props.contexts?.[r.id]
   const year=ctx?simulateYear({path:r.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...ctx,
-    monthly:r.monthly-(ctx.ledgerNet||0),baseline:r.monthly},{start:startMonth,params:simParams.value,years:3}):[]
+    monthly:r.monthly-(ctx.ledgerNet||0),baseline:r.monthly},{...simulationStart,params:simParams.value,years:3}):[]
   const firstYear=year.length?year[11].mid:r.monthly*12
   let months=null
   if(valid.value){

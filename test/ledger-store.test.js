@@ -43,3 +43,14 @@ test('a delayed legacy save cannot repopulate a cleared ledger before workspace 
   assert.deepEqual(ledger.get(1).items,[]);
  } finally {db.close()}
 });
+
+test('账号账本 round-trip 保留习惯入口和指定模拟年，兼容旧条目',()=>{
+ const db=new DatabaseSync(':memory:');
+ try{
+  const s=store(db);
+  const items=[item(),item({source:'theatre-preset',paths:['hk','sz','cross']}),
+   item({freq:'once',month:8,year:1,paths:['cross']})];
+  s.write(1,items);
+  assert.deepEqual(s.get(1).items,items);
+ }finally{db.close()}
+});

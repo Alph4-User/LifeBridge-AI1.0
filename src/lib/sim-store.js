@@ -3,6 +3,7 @@ import {accountFetch} from './account-fetch.js';
 // backend (/api/sim-params) so a data refresh does not need a new frontend build; the copy bundled
 // with the page is used until the server answers, and whenever it cannot be reached.
 import {computed, reactive} from 'vue'
+import {nextSimulationStart} from '../sim-calendar.mjs'
 import {SIM_ENTRIES, SIM_AS_OF, buildParams} from '../sim-params.mjs'
 
 export const simState = reactive({entries: SIM_ENTRIES, asOf: SIM_AS_OF, served: false})
@@ -28,7 +29,4 @@ export function loadSimParams() {
 
 // The simulated year starts next month (Hong Kong time), so the first month is the one the user is about to live.
 // Every view uses this same start, otherwise the chart and the savings goal would disagree.
-export const startMonth = (() => {
-  const m = Number(new Intl.DateTimeFormat('en', {timeZone: 'Asia/Hong_Kong', month: 'numeric'}).format(new Date()))
-  return m % 12 + 1
-})()
+export const simulationStart = nextSimulationStart()

@@ -2,12 +2,13 @@
 import {accountFetch} from '../lib/account-fetch.js';
 
 import {computed,onMounted,reactive,ref} from 'vue'
-import {PRESETS,FREQUENCIES} from '../ledger.mjs'
+import {PRESETS,FREQUENCIES,habitPresetIndex,habitPresetItem,monthPresetItem} from '../ledger.mjs'
 import EventIcon from './EventIcon.vue'
 import {simulateYear,simulateRuns} from '../life-sim.mjs'
 import {assumptionLines} from '../sim-params.mjs'
-import {simState,simParams,loadSimParams,startMonth} from '../lib/sim-store.js'
+import {simState,simParams,loadSimParams,simulationStart} from '../lib/sim-store.js'
 import {fmt} from '../api.js'
+import {simulationMonth} from '../sim-calendar.mjs'
 
 // One realistic year for a single path. Everything the user can change lives in
 // "我的账本" (Simulator), so this view only shows what that year looks like.
@@ -32,7 +33,9 @@ const checks=ref({}),checking=ref(false),checkError=ref(''),checkedAt=ref('')
 const CHECK={confirmed:'已联网确认',not_found:'没搜到原文',error:'核对失败'}
 async function verifyOnline(){checking.value=true;checkError.value='';try{const r=await accountFetch('/api/sim-params/verify',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:'{}'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'核对失败');checks.value=Object.fromEntries(d.results.map(x=>[x.id,x]));checkedAt.value=d.checkedAt}catch(e){checkError.value=e.message||'核对失败'}finally{checking.value=false}}
 const horizon=ref(0),HORIZONS=[0,1,2]
-const simAll=computed(()=>props.result?simulateYear({path:props.result.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...(props.context||{}),monthly:props.result.monthly-(props.context?.ledgerNet||0),baseline:props.result.monthly},{start:startMonth,params:params.value,years:3}):[])
+const dateForMonth=cal=>simulationMonth(simulationStart,horizon.value*12+(cal-simulationStart.start+12)%12).yearMonth
+const needsDate=it=>it.freq==='once'&&!it.yearMonth
+const simAll=computed(()=>props.result?simulateYear({path:props.result.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...(props.context||{}),monthly:props.result.monthly-(props.context?.ledgerNet||0),baseline:props.result.monthly},{...simulationStart,params:params.value,years:3}):[])
 const sim=computed(()=>simAll.value.slice(horizon.value*12,horizon.value*12+12).map((r,i)=>({...r,month:i+1})))
 const yearEnds=computed(()=>HORIZONS.map(h=>simAll.value[h*12+11]).filter(Boolean))
 // Three concrete years drawn from the same 400 simulated ones: someone gets the bonus, someone has a
@@ -40,13 +43,13 @@ const yearEnds=computed(()=>HORIZONS.map(h=>simAll.value[h*12+11]).filter(Boolea
 // median line summarise all 400.
 const sampleSet=ref(0)
 const simCtx=()=>({path:props.result.id,salary:0,rent:0,living:0,hkTax:0,moving:false,...(props.context||{}),monthly:props.result.monthly-(props.context?.ledgerNet||0),baseline:props.result.monthly})
-const rawAll=computed(()=>props.result?simulateRuns(simCtx(),{runs:400,start:startMonth,params:params.value,years:3}):null)
+const rawAll=computed(()=>props.result?simulateRuns(simCtx(),{runs:400,...simulationStart,params:params.value,years:3}):null)
 const rawRuns=computed(()=>{const a=rawAll.value;if(!a)return null;const o=horizon.value*12,cut=x=>x.slice(o,o+12);return {months:cut(a.months),typical:cut(a.typical),totals:cut(a.totals),nets:cut(a.nets),marks:cut(a.marks)}})
 const sampleRuns=computed(()=>{
  const raw=rawRuns.value;if(!raw)return []
  return [0,1,2].map(k=>{
   const run=(sampleSet.value*3+k)*131%400,totals=raw.totals.map(m=>m[run])
-  return {totals,months:raw.months.map((cal,i)=>({cal,net:raw.nets[i][run],kinds:[...new Set([...(raw.typical[i].filter(e=>e.kind&&!e.bonus&&!e.raise).map(e=>e.kind)),...raw.marks[i][run]])],items:[...raw.typical[i].filter(e=>(e.kind||e.own)&&!e.bonus&&!e.raise&&!e.steady).map(e=>({kind:e.kind||'own',name:e.name,amount:e.amount})),...raw.marks[i][run].map(k=>({kind:k,name:''}))].filter((x,j,a)=>a.findIndex(y=>y.kind===x.kind&&y.name===x.name)===j)}))}
+  return {totals,months:raw.months.map((cal,i)=>({cal,net:raw.nets[i][run],kinds:[...new Set([...(raw.typical[i].filter(e=>e.kind&&!e.bonus&&!e.raise).map(e=>e.kind)),...raw.marks[i][run]])],items:[...raw.typical[i].filter(e=>(e.kind||e.own)&&!e.bonus&&!e.raise).map(e=>({kind:e.kind||'own',name:e.name,amount:e.amount,freq:e.freq,source:e.source})),...raw.marks[i][run].map(k=>({kind:k,name:''}))].filter((x,j,a)=>x.kind==='own'||a.findIndex(y=>y.kind===x.kind&&y.name===x.name)===j)}))}
  })
 })
 const samples=computed(()=>sampleRuns.value.map(r=>r.totals))
@@ -68,21 +71,68 @@ function toggleTheatre(){theatreOff.value=!theatreOff.value;savePref()}
 // Habits (shopping, top-ups, investing, side income, writing, songs…) go into the real ledger, so they change the simulated money.
 const monthTrack=ref(null),pickerTrack=ref(null)
 const slide=(el,dir)=>el?.scrollBy({left:dir*Math.max(240,el.clientWidth*.8),behavior:'smooth'})
-const presetItem=p=>(props.context?.items||[]).findIndex(i=>i.name===p.name)
+const ledgerItems=computed(()=>props.context?.items||[])
+const presetItem=p=>habitPresetIndex(ledgerItems.value,p)
 const presetOn=p=>presetItem(p)>=0
 const overMonth=ref(0),menuMonth=ref(0),dragNote=ref('')
-const mkItem=(p,month)=>{const item={name:p.name,kind:p.kind,amount:p.amount,freq:p.freq,paths:['hk','sz','cross']};if(p.freq!=='monthly')item.month=month||p.month||new Date().getMonth()+1;return item}
+const pathNames={hk:'留港工作生活',sz:'深圳工作生活',cross:'跨境通勤'}
+const signedMoney=amount=>(amount<0?'−':'+')+'¥'+fmt(Math.abs(amount))
+const itemMoney=it=>signedMoney(it.kind==='expense'?-it.amount:it.amount)
+function scope(it){
+  const frequency=it.freq==='once'?(it.yearMonth?it.yearMonth+' 一次':'待确认年月'+(it.month?'（原填 '+it.month+' 月）':'')):FREQUENCIES[it.freq]?.label
+  return frequency+' · '+(new Set(it.paths).size===3?'三条路径':it.paths.map(id=>pathNames[id]).join('、'))
+}
+function addPreset(item,note){
+  if(ledgerItems.value.length>=60){dragNote.value='账本最多保存 60 笔，请先删除一笔';return}
+  emit('add-item',item)
+  dragNote.value=note
+}
 function dragPreset(e,p){e.dataTransfer?.setData('text/plain','p:'+p.name);if(e.dataTransfer)e.dataTransfer.effectAllowed='copyMove'}
-function dragMine(e,it){e.dataTransfer?.setData('text/plain','i:'+it.i);if(e.dataTransfer)e.dataTransfer.effectAllowed='move'}
-function dropOn(e,cal){overMonth.value=0;const t=e.dataTransfer?.getData('text/plain')||'';if(t.startsWith('p:')){const p=PRESETS.find(x=>x.name===t.slice(2));if(p)placePreset(p,cal)}else if(t.startsWith('i:')){const it=myItems.value.find(x=>x.i===Number(t.slice(2)));if(it)moveMine(it,cal)}}
-function placePreset(p,cal){menuMonth.value=0;const at=presetItem(p);if(at>=0){if(p.freq==='monthly'){dragNote.value='「'+p.name+'」已经每个月都有了';return}emit('move-item',at,cal);dragNote.value='「'+p.name+'」挪到 '+cal+' 月';return}emit('add-item',mkItem(p,cal));dragNote.value=p.freq==='monthly'?'「'+p.name+'」每个月都会发生，已加入':'已把「'+p.name+'」放进 '+cal+' 月'}
-function moveMine(it,cal){if(it.freq==='monthly'){dragNote.value='「'+it.name+'」是每月的，不用挪'; return}emit('move-item',it.i,cal);dragNote.value='「'+it.name+'」挪到 '+cal+' 月'}
+let draggedItem
+function dragMine(e,it){
+  draggedItem=ledgerItems.value[it.i]
+  e.dataTransfer?.setData('text/plain','i:'+it.i)
+  if(e.dataTransfer)e.dataTransfer.effectAllowed='move'
+}
+function dropOn(e,cal){
+  overMonth.value=0
+  const t=e.dataTransfer?.getData('text/plain')||''
+  if(t.startsWith('p:')){
+    const p=PRESETS.find(x=>x.name===t.slice(2))
+    if(p)placePreset(p,cal)
+  }else if(t.startsWith('i:')&&draggedItem){
+    const it=myItems.value.find(x=>ledgerItems.value[x.i]===draggedItem)
+    if(it)moveMine(it,cal)
+  }
+  draggedItem=undefined
+}
+function placePreset(p,cal){
+  menuMonth.value=0
+  const path=props.result.id
+  const date=dateForMonth(cal)
+  const item=monthPresetItem(ledgerItems.value,p,path,date,(monthly,amount)=>
+    window.confirm('已有每月 ¥'+fmt(monthly)+'，'+date+' 再加一次 ¥'+fmt(amount)+'？'))
+  if(!item){dragNote.value='已取消，本月金额未变';return}
+  addPreset(item,'已加入'+pathNames[path]+' · '+date+' 一次 · '+itemMoney(item))
+}
+function moveMine(it,cal){
+  if(it.freq==='monthly'){dragNote.value='「'+it.name+'」是每月的，不用挪';return}
+  const date=dateForMonth(cal)
+  if(needsDate(it)&&!window.confirm('将旧账本中的「'+it.name+'」指定为 '+date+' 的一次性记录？'))return
+  setItemDate(it,date)
+}
+function setItemDate(it,date){
+  emit('move-item',it.i,date)
+  dragNote.value='「'+it.name+'」已设为 '+(it.freq==='once'?date:Number(date.slice(5))+' 月')
+}
 function togglePreset(p){
   const at=presetItem(p)
-  if(at>=0){emit('remove-item',at);return}
-  const item={name:p.name,kind:p.kind,amount:p.amount,freq:p.freq,paths:['hk','sz','cross']}
-  if(p.freq!=='monthly')item.month=p.month||new Date().getMonth()+1
-  emit('add-item',item)
+  if(at>=0){emit('remove-item',at);dragNote.value='已从三条路径移除 · '+p.name;return}
+  const frequency=p.freq==='monthly'?'/月':p.freq==='quarterly'?'/季':' 一次'
+  const item=habitPresetItem(ledgerItems.value,p,(existing,amount)=>
+    window.confirm('三条路径已有「'+p.name+'」'+FREQUENCIES[p.freq].label+'合计 ¥'+existing.toLocaleString('zh-CN',{maximumFractionDigits:20})+'，要额外新增一笔 ¥'+fmt(amount)+' 吗？'),p.freq==='once'?dateForMonth(p.month):undefined)
+  if(!item){dragNote.value='已取消，账本金额未变';return}
+  addPreset(item,'已加入三条路径 · '+p.name+' '+(p.kind==='income'?'+':'')+'¥'+fmt(p.amount)+frequency)
 }
 const stepOf=a=>a>=10000?2000:a>=3000?1000:a>=1000?500:100
 const showHabitForm=ref(false)
@@ -90,9 +140,14 @@ const draft=reactive({kind:'expense',name:'',amount:1000,freq:'monthly',month:ne
 const FREQ_LIST=Object.entries(FREQUENCIES).map(([k,v])=>({k,label:v.label}))
 function usePreset(p){draft.kind=p.kind;draft.name=p.name;draft.amount=p.amount;draft.freq=p.freq;if(p.month)draft.month=p.month}
 const draftOk=computed(()=>draft.name.trim().length>0&&Number(draft.amount)>0&&Number(draft.amount)<=1e8)
-function addHabit(){if(!draftOk.value)return;const item={name:draft.name.trim().slice(0,20),kind:draft.kind,amount:Math.round(Number(draft.amount)),freq:draft.freq,paths:['hk','sz','cross']};if(draft.freq!=='monthly')item.month=Number(draft.month);emit('add-item',item);draft.name=''}
-const myItems=computed(()=>(props.context?.items||[]).map((it,i)=>({...it,i,icon:iconOf({kind:'own',name:it.name}),times:FREQUENCIES[it.freq]?.label||''})))
-function visibleItems(m){return m.items.filter(it=>!hiddenKinds.value.includes(it.kind)).map(it=>({icon:iconOf(it),label:labelOf(it),k:it.kind,amount:it.amount}))}
+function addHabit(){if(!draftOk.value)return;const item={name:draft.name.trim().slice(0,20),kind:draft.kind,amount:Math.round(Number(draft.amount)),freq:draft.freq,paths:['hk','sz','cross']};if(draft.freq==='once')item.yearMonth=dateForMonth(draft.month);else if(draft.freq!=='monthly')item.month=Number(draft.month);emit('add-item',item);draft.name=''}
+const myItems=computed(()=>(props.context?.items||[]).map((it,i)=>({...it,i,icon:iconOf({kind:'own',name:it.name}),times:scope(it)})))
+function visibleItems(m){
+  return m.items.filter(it=>!hiddenKinds.value.includes(it.kind)).map(it=>({
+    icon:iconOf(it),label:labelOf(it),k:it.kind,amount:it.amount,
+    frequency:it.freq==='once'?(it.source==='theatre-month'?'本月额外':'一次性'):FREQUENCIES[it.freq]?.label
+  }))
+}
 const showSamples=ref(true),showFlat=ref(false)
 const midLow=computed(()=>{const r=sim.value;if(!r.length)return null;let b=r[0];for(const x of r)if(x.mid<b.mid)b=x;return b.mid<(r[11]?.mid??0)*0.85||b.mid<0?b:null})
 const pickYear=ref(0)
@@ -137,7 +192,7 @@ const yearLabel=m=>m+'月'
     <p v-else-if="error" class="error" role="alert">{{error}}</p>
     <template v-else-if="result">
       <section class="cf-overview" aria-label="真实一年的存款走势">
-        <div class="cf-heading"><div><small>A REAL YEAR / 真实的一年</small><h3>{{horizon===0?'未来 12 个月累计存款':'第 '+(horizon+1)+' 年末累计存款'}}</h3><div class="cf-horizon" role="tablist" aria-label="看第几年"><button v-for="h in HORIZONS" :key="h" type="button" role="tab" :aria-selected="horizon===h" :class="{on:horizon===h}" @click="horizon=h;simMonth=1"><b>第 {{h+1}} 年</b><small v-if="yearEnds[h]">年末约 {{shortMoney(yearEnds[h].mid)}}</small></button></div><p v-if="horizon" class="cf-lead">从这一年开始，累计里已经包含前面几年的结余；一次性的花销（比如搬家、学费）只算在发生的那一年，加薪会保留下来。</p><p class="cf-lead">图里的线 = 到每个月为止，扣掉所有开销后，你一共能攒下多少钱。线越往上越好，掉到 0 以下说明在倒贴。</p></div></div>
+        <div class="cf-heading"><div><small>A REAL YEAR / 真实的一年</small><h3>{{horizon===0?'未来 12 个月累计存款':'第 '+(horizon+1)+' 年末累计存款'}}</h3><div class="cf-horizon" role="tablist" aria-label="看第几年"><button v-for="h in HORIZONS" :key="h" type="button" role="tab" :aria-selected="horizon===h" :class="{on:horizon===h}" @click="horizon=h;simMonth=1;menuMonth=0"><b>第 {{h+1}} 年</b><small v-if="yearEnds[h]">年末约 {{shortMoney(yearEnds[h].mid)}}</small></button></div><p v-if="horizon" class="cf-lead">从这一年开始，累计里已经包含前面几年的结余；一次性的花销（比如搬家、学费）只算在发生的那一年，加薪会保留下来。</p><p class="cf-lead">图里的线 = 到每个月为止，扣掉所有开销后，你一共能攒下多少钱。线越往上越好，掉到 0 以下说明在倒贴。</p></div></div>
         <ul class="cf-chips" aria-label="这一年会遇到的事"><li v-for="c in chips" :key="c.k" :class="'k-'+c.k"><EventIcon :name="KIND[c.k].icon" :size="26"/><b>{{KIND[c.k].label}}</b><small>{{c.text}}</small></li></ul>
         <div class="cf-scenario-results"><div><small>顺利的话</small><b class="cf-optimistic">{{money(sim[11].high)}}</b></div><div><small>一般情况</small><b>{{money(sim[11].mid)}}</b></div><div><small>不太顺的话</small><b class="cf-conservative">{{money(sim[11].low)}}</b></div></div>
         <svg class="cf-chart cf-forecast" viewBox="0 0 610 212" role="img" :aria-label="'一年累计存款：一般情况 '+money(sim[11].mid)+'，范围 '+money(sim[11].low)+' 到 '+money(sim[11].high)">
@@ -175,24 +230,38 @@ const yearLabel=m=>m+'月'
         <section v-if="year" class="cf-theatre" aria-label="一年小剧场">
           <div class="cf-theatre-head"><h4>一年小剧场</h4><div class="cf-years" role="tablist"><button v-for="n in 3" :key="n" type="button" role="tab" :aria-selected="pickYear===n-1" :class="'y'+(n-1)" @click="pickYear=n-1">第 {{n}} 种一年</button></div><button type="button" class="secondary cf-hide" @click="toggleTheatre">{{theatreOff?'展开':'收起'}}</button></div>
           <template v-if="!theatreOff">
-          <section class="cf-picker" aria-label="加进这一年的事"><div class="cf-picker-head"><b>往这一年里加点你的生活</b><small>点一下直接加（默认当月），再点拿掉；想放到某个月：拖过去，或点月份卡片上的 ＋</small><span class="cf-arrows"><button type="button" aria-label="向左滑" @click="slide(pickerTrack,-1)">‹</button><button type="button" aria-label="向右滑" @click="slide(pickerTrack,1)">›</button></span></div>
+          <section class="cf-picker" aria-label="加进这一年的事"><div class="cf-picker-head"><b>往这一年里加点你的生活</b><small>点上方卡片，按标注频率加入三条路径。只想加某个月？拖到该月，或点月份上的「＋」。</small><span class="cf-arrows"><button type="button" aria-label="向左滑" @click="slide(pickerTrack,-1)">‹</button><button type="button" aria-label="向右滑" @click="slide(pickerTrack,1)">›</button></span></div>
           <ul ref="pickerTrack" class="cf-picker-track"><li v-for="p in PRESETS" :key="p.name"><button type="button" draggable="true" :class="[p.kind,{on:presetOn(p)}]" :aria-pressed="presetOn(p)" title="点一下直接加入；也可以拖到下面某个月份" @dragstart="dragPreset($event,p)" @click="togglePreset(p)"><EventIcon :name="iconOf({kind:'own',name:p.name})" :size="46"/><b>{{p.name}}</b><small>{{p.kind==='income'?'+':'−'}}{{p.amount}}{{p.freq==='monthly'?' /月':p.freq==='quarterly'?' /季':' 一次'}}</small><span class="cf-tick" aria-hidden="true">{{presetOn(p)?'✓':'＋'}}</span></button></li><li><button type="button" class="cf-own" @click="showHabitForm=!showHabitForm"><EventIcon name="spark" :size="46"/><b>自己写</b><small>名字、金额都能填</small></button></li></ul>
           <form v-if="showHabitForm" class="cf-mark-form" @submit.prevent="addHabit"><select v-model="draft.kind" aria-label="花钱还是进账"><option value="expense">花钱</option><option value="income">进账</option></select><input v-model="draft.name" maxlength="20" placeholder="比如：写歌收入 / 健身" aria-label="名称"><label class="cf-amt">¥<input v-model.number="draft.amount" type="number" min="1" max="100000000" step="1" aria-label="金额（元）"></label><select v-model="draft.freq" aria-label="多久一次"><option v-for="f in FREQ_LIST" :key="f.k" :value="f.k">{{f.label}}</option></select><select v-if="draft.freq!=='monthly'" v-model.number="draft.month" aria-label="哪个月"><option v-for="n in 12" :key="n" :value="n">{{n}} 月</option></select><button class="primary" type="submit" :disabled="!draftOk">加进模拟</button></form>
-          <ul v-if="myItems.length" class="cf-my-marks" aria-label="已加进模拟的事"><li v-for="it in myItems" :key="it.i" :class="it.kind" draggable="true" title="可以拖到别的月份" @dragstart="dragMine($event,it)"><EventIcon :name="it.icon" :size="26"/><span>{{it.name}}</span><button type="button" class="cf-step" :aria-label="'减少 '+it.name" @click="emit('update-item',it.i,-stepOf(it.amount))">−</button><b>{{it.kind==='income'?'+':'−'}}{{it.amount}}</b><button type="button" class="cf-step" :aria-label="'增加 '+it.name" @click="emit('update-item',it.i,stepOf(it.amount))">＋</button><small>{{it.times}}</small><button type="button" class="cf-x" :aria-label="'删除 '+it.name" @click="emit('remove-item',it.i)">×</button></li></ul><p v-if="dragNote" class="cf-drag-note" role="status">{{dragNote}}</p></section>
+          <p v-if="myItems.some(needsDate)" class="hint">旧版一次性记录缺少实际年份，确认年月后才会计入模拟。</p>
+          <ul v-if="myItems.length" class="cf-my-marks" aria-label="已加进模拟的事"><li v-for="it in myItems" :key="it.i" :class="it.kind" draggable="true" title="可以拖到别的月份" @dragstart="dragMine($event,it)"><EventIcon :name="it.icon" :size="26"/><span>{{it.name}}</span><button type="button" class="cf-step" :aria-label="'减少 '+it.name" @click="emit('update-item',it.i,-stepOf(it.amount))">−</button><b>{{it.kind==='income'?'+':'−'}}{{it.amount}}</b><button type="button" class="cf-step" :aria-label="'增加 '+it.name" @click="emit('update-item',it.i,stepOf(it.amount))">＋</button><small>{{it.times}}</small><form v-if="needsDate(it)" @submit.prevent="setItemDate(it,$event.currentTarget.elements.date.value)"><input type="month" name="date" required :aria-label="'指定 '+it.name+' 的实际年月'"><button type="submit">确认年月</button></form><button type="button" class="cf-x" :aria-label="'删除 '+it.name+' · '+it.times" @click="emit('remove-item',it.i)">×</button></li></ul><p v-if="dragNote" class="cf-drag-note" role="status">{{dragNote}}</p></section>
           <div class="cf-filter" aria-label="想看哪些事件"><span>时间线上显示：</span><button v-for="(v,k) in KIND" :key="k" type="button" :class="{off:hiddenKinds.includes(k)}" :aria-pressed="!hiddenKinds.includes(k)" @click="toggleKind(k)"><EventIcon :name="v.icon" :size="18"/> {{v.label}}</button></div>
           <div class="cf-track-wrap"><button type="button" class="cf-nav l" aria-label="向前几个月" @click="slide(monthTrack,-1)">‹</button><button type="button" class="cf-nav r" aria-label="向后几个月" @click="slide(monthTrack,1)">›</button>
-          <ol ref="monthTrack" class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="['t-'+tone(m),{'is-over':overMonth===m.cal}]" @dragover.prevent="overMonth=m.cal" @dragleave="overMonth===m.cal&&(overMonth=0)" @drop.prevent="dropOn($event,m.cal)"><span class="cf-m-label">{{m.cal}}月</span><button type="button" class="cf-m-add" :aria-label="'往 '+m.cal+' 月加一件事'" :aria-expanded="menuMonth===m.cal" @mousedown.prevent @click.stop="menuMonth=menuMonth===m.cal?0:m.cal">＋</button><span class="cf-m-icons"><i v-for="(it,n) in visibleItems(m)" :key="n" :title="it.label+(it.amount?'：'+shortMoney(it.amount):'')" :class="'k-'+it.k"><EventIcon :name="it.icon" :size="34"/><em>{{it.label}}</em><u v-if="it.amount" :class="it.amount<0?'neg':'pos'">{{shortMoney(it.amount)}}</u></i><i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i></span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol></div>
-          <div v-if="menuMonth" class="cf-m-panel" role="group" :aria-label="'放进 '+menuMonth+' 月'"><b>放进 {{menuMonth}} 月：</b><button v-for="p in PRESETS" :key="p.name" type="button" :class="p.kind" @mousedown.prevent @click="placePreset(p,menuMonth)"><EventIcon :name="iconOf({kind:'own',name:p.name})" :size="22"/>{{p.name}}</button><button type="button" class="cf-m-close" aria-label="关闭" @mousedown.prevent @click="menuMonth=0">×</button></div>
+          <ol ref="monthTrack" class="cf-months"><li v-for="(m,i) in year.months" :key="i" :class="['t-'+tone(m),{'is-over':overMonth===m.cal}]" @dragover.prevent="overMonth=m.cal" @dragleave="overMonth===m.cal&&(overMonth=0)" @drop.prevent="dropOn($event,m.cal)"><span class="cf-m-label" :title="dateForMonth(m.cal)">{{m.cal}}月</span><button type="button" class="cf-m-add" :aria-label="'往 '+dateForMonth(m.cal)+' 加一件事'" :aria-expanded="menuMonth===m.cal" @mousedown.prevent @click.stop="menuMonth=menuMonth===m.cal?0:m.cal">＋</button><span class="cf-m-icons">
+            <i v-for="(it,n) in visibleItems(m)" :key="n" :class="'k-'+it.k">
+              <EventIcon :name="it.icon" :size="34"/>
+              <template v-if="it.k==='own'">
+                <em>{{it.label}}</em>
+                <span class="cf-m-entry"><span>· {{it.frequency}}</span> <u :class="it.amount<0?'neg':'pos'">{{signedMoney(it.amount)}}</u></span>
+              </template>
+              <template v-else>
+                <em :title="it.label">{{it.label}}</em>
+                <u v-if="it.amount" :class="it.amount<0?'neg':'pos'">{{shortMoney(it.amount)}}</u>
+              </template>
+            </i>
+            <i v-if="!visibleItems(m).length" class="cf-calm" aria-hidden="true">·</i>
+          </span><span class="cf-m-bar" aria-hidden="true"><b :style="{height:barH(m)+'%'}"></b></span><span class="cf-m-net">{{shortMoney(m.net)}}</span></li></ol></div>
+          <div v-if="menuMonth" class="cf-m-panel" role="group" :aria-label="'放进 '+menuMonth+' 月'"><b>放进 {{dateForMonth(menuMonth)}}：</b><button v-for="p in PRESETS" :key="p.name" type="button" :class="p.kind" @mousedown.prevent @click="placePreset(p,menuMonth)"><EventIcon :name="iconOf({kind:'own',name:p.name})" :size="22"/>{{p.name}}</button><button type="button" class="cf-m-close" aria-label="关闭" @mousedown.prevent @click="menuMonth=0">×</button></div>
           <div v-if="yearSummary" class="cf-end"><span><EventIcon name="coin" :size="18"/> 年底共存 <b>{{money(yearSummary.end)}}</b></span><span><EventIcon name="tax" :size="18"/> 最低点 <b>{{money(yearSummary.low.v)}}</b>（{{yearSummary.low.m}}月）</span><span v-if="yearSummary.jobless"><EventIcon name="moon" :size="18"/> 待业 <b>{{yearSummary.jobless}}</b> 个月</span></div>
           </template>
         </section>
         <div v-if="simFocus" class="cf-month-panel">
           <div class="cf-month-head"><strong>{{yearLabel(simFocus.cal)}}</strong><label>看哪个月 <select v-model.number="simMonth"><option v-for="r in sim" :key="r.month" :value="r.month">{{yearLabel(r.cal)}}</option></select></label></div>
           <div class="cf-month-values"><div><small>这个月一般能存</small><b>{{money(simFocus.net)}}</b><small>预算是 {{money(result.monthly)}}</small></div><div><small>到这个月累计</small><b>{{money(simFocus.mid)}}</b><small>{{money(simFocus.low)}} ~ {{money(simFocus.high)}}</small></div></div>
-          <ul v-if="simFocus.events.length" class="cf-month-events"><li v-for="e in simFocus.events" :key="e.name">{{e.name}}：{{e.amount<0?'−':'+'}}{{money(Math.abs(e.amount))}}<small v-if="e.chance"> （调查里约 {{Math.round(e.chance*100)}}% 的公司有）</small></li></ul>
+          <ul v-if="simFocus.events.length" class="cf-month-events"><li v-for="(e,i) in simFocus.events" :key="i">{{e.name}}：{{e.amount<0?'−':'+'}}{{money(Math.abs(e.amount))}}<small v-if="e.chance"> （调查里约 {{Math.round(e.chance*100)}}% 的公司有）</small></li></ul>
         </div>
         <details class="cf-details"><summary>这一年会碰到什么？（模拟用了哪些假设）</summary>
-          <ul class="cf-assumptions"><li v-for="e in simEvents" :key="e.month+e.name"><b>{{yearLabel(e.cal)}}</b> {{e.name}}：{{e.amount<0?'−':'+'}}{{money(Math.abs(e.amount))}}<small v-if="e.chance"> · 调查里约 {{Math.round(e.chance*100)}}% 的公司有</small></li></ul>
+          <ul class="cf-assumptions"><li v-for="(e,i) in simEvents" :key="i"><b>{{yearLabel(e.cal)}}</b> {{e.name}}：{{e.amount<0?'−':'+'}}{{money(Math.abs(e.amount))}}<small v-if="e.chance"> · 调查里约 {{Math.round(e.chance*100)}}% 的公司有</small></li></ul>
           <ul class="cf-assumptions"><li v-for="a in assumptions" :key="a">{{a}}</li></ul>
           <h4 class="cf-src-title">每个数字从哪来 <small>（数据整理于 {{asOf}}{{served?'':'，当前用的是随页面打包的版本'}}）</small></h4>
           <ul class="cf-sources">
@@ -307,6 +376,12 @@ const yearLabel=m=>m+'月'
 .cf-m-icons{min-height:112px;gap:8px}
 .cf-m-icons .ev-icon{width:60px!important;height:60px!important}.cf-m-icons .ev-icon svg{width:36px;height:36px}
 .cf-m-icons em{font-size:16px;max-width:140px}.cf-m-icons u{font-size:16px}
+.cf-m-icons .k-own{width:100%;min-width:0;text-align:center;line-height:1.3}
+.cf-m-icons .k-own em{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.cf-m-entry{max-width:100%;font-size:14px;color:var(--ink,#25483a)}
+.cf-m-entry > *{display:inline-block;white-space:nowrap}
+:global(html[data-bay-theme="dusk"] .cf-m-entry > u){color:inherit!important}
+
 .cf-calm{font-size:34px}.cf-m-bar{height:40px}.cf-m-net{font-size:18px;padding:3px 14px}
 .cf-track-wrap{position:relative}
 .cf-nav{position:absolute;top:42%;z-index:2;width:38px;height:38px;border-radius:50%;border:2px solid var(--pc-line,#25483a);background:var(--pc-paper,#fffaf0);font-size:22px;line-height:1;cursor:pointer;box-shadow:2px 2px 0 rgba(37,72,58,.15)}.cf-nav.l{left:-10px}.cf-nav.r{right:-10px}
@@ -333,4 +408,9 @@ const yearLabel=m=>m+'月'
 .cf-horizon{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}.cf-horizon button{display:grid;gap:2px;padding:10px 20px;border:2px solid var(--line,#d8dfd8);border-radius:16px;background:var(--surface,#fff);cursor:pointer;text-align:left}.cf-horizon button b{font-size:18px}.cf-horizon button small{font-size:14px;color:var(--muted)}.cf-horizon .on{border-color:#438568;background:rgba(67,133,104,.14);box-shadow:0 3px 0 rgba(37,72,58,.12)}
 .cf-months li{min-height:0!important}
 .cf-m-panel{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 12px;padding:10px 12px;border:2px solid #438568;border-radius:16px;background:rgba(67,133,104,.08)}.cf-m-panel b{font-size:16px}.cf-m-panel button{display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border:2px solid var(--line,#d8dfd8);border-radius:99px;background:var(--surface,#fff);font-size:15px;cursor:pointer}.cf-m-panel button:hover{border-color:#438568}.cf-m-panel .cf-m-close{margin-left:auto;width:32px;height:32px;padding:0;justify-content:center;border-radius:50%}
+:global(html[data-bay-theme="dusk"] .cf-picker-head > b),
+:global(html[data-bay-theme="dusk"] .cf-picker-head > small){color:#000000!important}
+:global(html[data-bay-theme="dusk"] .cf-picker-head > small){background:rgba(255,250,240,.34);border-radius:6px;padding:3px 6px}
+:global(html[data-bay-theme="dusk"] .cash-flow .cf-my-marks > li){background:var(--pc-bg);color:var(--pc-ink)}
+:global(html[data-bay-theme="dusk"] #app .v3 .cash-flow .cf-my-marks small){color:var(--pc-ink)}
 </style>
