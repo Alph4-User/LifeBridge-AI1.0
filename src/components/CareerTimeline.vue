@@ -7,11 +7,11 @@ import EventIcon from './EventIcon.vue'
 import BuddyNote from './BuddyNote.vue'
 import Buddy from './Buddy.vue'
 import {showCoinNotice} from '../lib/coin-notice.js'
-import {computed,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
+import {computed,defineAsyncComponent,nextTick,onMounted,onBeforeUnmount,ref,watch} from 'vue'
 import {showCheer,dayQuote,quoteFor} from '../lib/companion.js'
 import {reflowTasks} from '../lib/reflow.mjs'
 import careerList from '../careers.json'
-import CareerTargetPicker from './CareerTargetPicker.vue'
+const CareerTargetPicker=defineAsyncComponent(()=>import('./CareerTargetPicker.vue'))
 const props=defineProps({profile:Object,embedded:Boolean})
 const quoteShift=ref(0),todayQuote=computed(()=>quoteShift.value?quoteFor(Math.floor(Date.now()/86400000)+quoteShift.value):dayQuote())
 defineEmits(['back','ask'])

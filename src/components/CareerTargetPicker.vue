@@ -1,16 +1,10 @@
 <script setup>
 import {computed,ref,watch} from 'vue'
 import roles from '../career-role-catalog.json'
+import companies from '../career-company-catalog.json'
 
 const props=defineProps({industry:String})
 const target=defineModel({type:String,required:true})
-const companies={
- '互联网与软件':['腾讯','百度','阿里巴巴集团','快手','美团','京东集团','BOSS直聘','中软国际'],
- '电子与制造':['小米','华为','大疆','比亚迪','海信','美的集团'],
- '金融服务':['香港交易所','招商银行','中国平安','汇丰银行'],
- '交通与物流':['顺丰','港铁公司','国泰航空'],
- '教育与文旅':['好未来','新东方','去哪儿网','携程集团']
-}
 const mode=ref('岗位'),category=ref(''),query=ref('')
 const jobMode=computed(()=>mode.value==='岗位')
 const categories=computed(()=>Object.keys(jobMode.value?roles:companies))
@@ -49,6 +43,12 @@ function browse(key){category.value=key;query.value=''}
    <input v-model="query" type="search" :aria-label="'搜索'+mode" :placeholder="jobMode?'搜索岗位，如 Python、商业分析':'搜索企业名称或行业'">
   </div>
   <div class="catalog">
+   <label class="mobile-category">{{mode}}分类
+    <select :value="query.trim()?'':category" @change="browse($event.target.value)">
+     <option v-if="query.trim()" value="" disabled>全部分类搜索中</option>
+     <option v-for="key in categories" :key="key">{{key}}</option>
+    </select>
+   </label>
    <div class="categories" role="group" :aria-label="mode+'分类'">
     <button v-for="key in categories" :key="key" type="button" :aria-pressed="!query.trim()&&key===category" @click="browse(key)">{{key}}</button>
    </div>
@@ -79,6 +79,7 @@ function browse(key){category.value=key;query.value=''}
 .picker button:disabled{opacity:.5;cursor:default}
 .catalog{display:grid;grid-template-columns:minmax(140px,22%) minmax(0,1fr)}
 .categories,.results{max-height:320px;overflow:auto;padding:10px}
+.mobile-category{display:none}
 .categories{display:flex;flex-direction:column;gap:3px;border-inline-end:1px solid var(--line);background:var(--paper)}
 .results{padding:4px 16px}
 .section{padding:12px 0}.section+.section{border-top:1px solid var(--line)}
@@ -88,8 +89,8 @@ function browse(key){category.value=key;query.value=''}
 .companies small{font-size:.78em}.picker>small{display:block;padding:4px 12px}
 @media(max-width:640px){
  .catalog{grid-template-columns:minmax(0,1fr)}
- .categories{flex-direction:row;overflow-x:auto;border-inline-end:0;border-bottom:1px solid var(--line)}
- .categories button{white-space:nowrap}
+ .categories{display:none}
+ .mobile-category{display:grid;gap:4px;padding:10px 12px;border-bottom:1px solid var(--line)}
  .results{max-height:260px}
 }
 </style>
